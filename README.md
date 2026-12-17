@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/cover.webp" alt="DisDev Vehicles: keys, locks, trunks and fuel for FiveM" width="100%">
+
 # DisDev Vehicles
 
 **Keys, locks, doors, seats, trunks, theft and fuel for FiveM: everything a player does around a vehicle, in one free resource.**

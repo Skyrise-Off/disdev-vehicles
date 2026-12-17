@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src=".github/assets/cover.webp" alt="DisDev Vehicles : clés, verrous, coffres et essence pour FiveM" width="100%">
+
 # DisDev Vehicles
 
 **Clés, verrous, portières, places, coffres, vol et essence pour FiveM : tout ce qu'un joueur fait autour d'un véhicule, dans une seule ressource gratuite.**
