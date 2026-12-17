@@ -13,7 +13,7 @@ description('DisDev Vehicles - keys, doors, seats, trunks and fuel for ESX Legac
 version('1.0.0')
 repository('https://github.com/Skyrise-Off/disdev-vehicles')
 
--- Free MIT resource of the studio: never escrowed, settings in config.lua + config/ (optional /disdev page).
+-- Free MIT resource of the studio: settings in config.lua + config/ (optional /disdev page).
 disdev_kind('example')
 
 -- Drop-in replacement of LegacyFuel: resources that depend on it start, `exports['LegacyFuel']:GetFuel` answers
