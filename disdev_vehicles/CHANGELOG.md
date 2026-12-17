@@ -3,7 +3,7 @@
 All notable changes are listed here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 The version on top matches `fxmanifest.lua` and `config.lua`.
 
-## [1.0.0] - Unreleased
+## [1.0.0] - 2026-12-18
 
 First public release.
 

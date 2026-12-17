@@ -11,7 +11,7 @@ DisDev.Editable = DisDev.Editable or {} -- hooks of client/editable.lua and serv
 
 local PREFIX = ('[%s]'):format(DisDev.Resource)
 
-lib.locale() -- player texts: locales/<ox:locale>.json, French by default
+lib.locale() -- player texts: locales/<ox:locale>.json (14 languages), English first
 
 ---Returns DisDev[name], created if needed (get-or-create, any load order).
 ---@param name string
