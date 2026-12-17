@@ -1,0 +1,9 @@
+# DisDev: text files are always LF in the working tree (StyLua, multi-line test patterns), whatever core.autocrlf says
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.webp binary
+*.ogg binary
+*.ttf binary
+*.woff2 binary
+*.zip binary

@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Help and questions (Discord ticket)
+    url: https://discord.gg/DrSNm7w7tP
+    about: For help with your server, open a ticket on the DisDev Discord.
+  - name: Security problem
+    url: https://github.com/Skyrise-Off/disdev-vehicles/security/advisories/new
+    about: Report a security problem privately, not in a public issue.

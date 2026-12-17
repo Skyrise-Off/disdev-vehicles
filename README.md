@@ -1,0 +1,123 @@
+<div align="center">
+
+# DisDev Vehicles
+
+**Keys, locks, doors, seats, trunks, theft and fuel for FiveM: everything a player does around a vehicle, in one free resource.**
+
+[![Release](https://img.shields.io/github/v/release/Skyrise-Off/disdev-vehicles?style=for-the-badge&color=7C3AED&label=release)](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest)
+[![License](https://img.shields.io/badge/license-MIT-7C3AED?style=for-the-badge)](LICENSE)
+[![Discord](https://img.shields.io/badge/Discord-join%20us-5865F2?style=for-the-badge&logo=discord&logoColor=white)](https://discord.gg/DrSNm7w7tP)
+[![Patreon](https://img.shields.io/badge/Patreon-support-F96854?style=for-the-badge&logo=patreon&logoColor=white)](https://www.patreon.com/disdevoff)
+
+[Install](#install) · [What it does](#what-it-does) · [Settings](#settings) · [Use it in your scripts](#use-it-in-your-scripts) · [Good to know](#good-to-know) · [Francais](README.fr.md)
+
+</div>
+
+> **Not affiliated with or endorsed by Rockstar Games, Take-Two Interactive, Cfx.re or Overextended.** This resource ships no file of the game.
+
+## Status
+
+Version 1.0.0. Tested in game on **ESX Legacy** with ox_inventory and [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). The bridge for **QBCore** and **Qbox**, the original ox_target and qb-inventory are covered by the offline tests (`node tools/test.mjs`) and by the studio's security reviews, **not by a game session yet**: please report what you see. The resource monitor figures are not measured yet (the code is built to do nothing at rest: no loop on foot).
+
+> **Texts in game.** The player texts are in French (`locales/fr.json`) for now. Until `en.json` ships, add `setr ox:locale "fr"` to your `server.cfg`, otherwise ox_lib (default language `en`) shows the raw keys.
+
+## What it does
+
+Short labels on the part of the vehicle the player aims at, with ox_target: "Open" or "Close" on a door, the bonnet or the trunk, "Get in", "Storage".
+
+- **Vehicle keys**: a vehicle that comes out of a garage or a script gives its key, an item of the inventory (a key per make and kind, like real life: "Pegassi Zentorno key, 12ABC345"). Whoever carries it locks the vehicle (key **U**, changeable in the FiveM settings, "Lock" at the front doors, or a click on the key) and its trunk. Central locking: doors and trunk lock together. Paid duplicate for the owner at the garage. Optional "key needed to start the engine" (off by default).
+- **Theft**: without the key, F only pulls the handle. At the front doors: smash the window (alarm, police warned), pick the lock (old vehicles, lock pick item) or clone the key (recent vehicles, key cloner item, no alarm). At a locked trunk the same choices only open the trunk. Recent vehicles have a tracker: the police see them while the thief drives too slowly. Theft of NPC cars and of player vehicles can be set separately.
+- **Doors, bonnet, trunk**: each one opens and closes from its own spot; the rear doors of vans open together. They replace the generic door options of ox_target.
+- **Pick your seat**: one "Get in" per free seat, at the place where you get in for that seat. No more sliding to the driver seat.
+- **Trunk**: open, close, storage (ox_inventory trunk, only with the lid open), lock with the key, and hide inside (black screen, centred "[F] GET OUT" prompt; thrown out when the car is wrecked, sinks or disappears). A table of about a hundred models says where the trunk and the engine really are (front trunk, rear engine, no trunk, too small).
+- **Fuel**: consumption tuned on how long a full tank lasts, heavier vehicles use more, a damaged tank leaks, 32 stations of the map with blips, nozzle and hose at the pump, paid per litre, electric charging, jerrycan.
+- **Server authority**: distance, instance, speed, lock, money and every price are checked and computed by the server. The client is never trusted.
+- **Plays well with your scripts**: it provides the exports of LegacyFuel and `state.fuel` like ox_fuel; if another fuel script runs, our fuel part switches itself off and relays to it; if another key script runs (qb-vehiclekeys, qbx_vehiclekeys, wasabi_carlock...), our keys switch themselves off.
+
+## Screenshots
+
+Not published yet: they will be added in a later release.
+
+## Install
+
+Takes two minutes.
+
+1. Download **`disdev_vehicles-1.0.0.zip`** from the [latest release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (not "Source code") and put the `disdev_vehicles` folder in your `resources/`.
+2. Add `ensure disdev_vehicles` to `server.cfg`, **after** ox_lib, ox_target, ox_inventory and your framework.
+3. The key item: paste [`install/ox_items.lua`](disdev_vehicles/install/ox_items.lua) into `ox_inventory/data/items.lua` (qb-inventory: [`install/qb_items.lua`](disdev_vehicles/install/qb_items.lua)). The pictures are read from this resource: nothing to copy. (With the optional `disdev_core`, the items install themselves.)
+4. Remove LegacyFuel (this resource provides its exports). Keep ox_fuel or another fuel script if you prefer it: our fuel part turns itself off.
+5. Strongly recommended: `setr sv_stateBagStrictMode true`. Without it FiveM lets the client that simulates a vehicle write its state bags, and the fuel level (`state.fuel`, shared with other scripts) is one of them. Trunk locks are safe either way. The console says it at start.
+
+Needs `ox_lib`, `ox_target` and OneSync. Optional: `oxmysql` (vehicle owner without disdev_core), `ox_inventory` (keys and trunk storage), `disdev_core`.
+
+| | Status |
+|---|---|
+| ESX Legacy | Tested in game |
+| QBCore / Qbox | Bridge included (detection `qbx_core` > `qb-core` > `es_extended`), offline tests only |
+| No framework | Runs (no paid fuel, no duplicate key) |
+| ox_target | The original and [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target) (official API only); with ours each door has its own prompt and each player picks the key of each action |
+| ox_inventory | Keys and trunk storage |
+| qb-inventory | Fuel, doors, seats and hiding in a trunk; keys and the storage lock are not supported (keys turn themselves off) |
+
+## Settings
+
+Everything works at the first `ensure`. Three layers, the last one wins:
+
+1. the commented files [`config.lua`](disdev_vehicles/config.lua) and [`config/*.lua`](disdev_vehicles/config) (keys, theft, doors, trunk, fuel, stations);
+2. convars in `server.cfg`: `setr disdev_vehicles:<Section>.<key> <value>`, for example `setr disdev_vehicles:Fuel.tankMinutes 90`;
+3. if the optional resource `disdev_core` runs: the `/disdev` > Vehicles page, applied live.
+
+A missing or wrong value falls back to its factory value.
+
+## Use it in your scripts
+
+Exports, states, events and hooks are listed in [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md): fuel (`GetFuel`, `SetFuel`, the same names as LegacyFuel and the aliases of the usual fuel scripts), keys (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), trunk (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`), and the hooks of `server/editable.lua` and `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). The key item pictures are listed in [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
+
+```lua
+-- server: give the key of a vehicle your script just created
+exports.disdev_vehicles:GiveKey(source, vehicle)
+
+-- client: the fuel level, 0 to 100, like LegacyFuel
+local level = exports.disdev_vehicles:GetFuel(vehicle)
+```
+
+## Good to know
+
+- **Keys and your garage.** A key is given when a vehicle comes out: through our `GiveKey` export, the ESX event of `ESX.CreateExtendedVehicle` (esx_garage), the names of the usual key scripts while they are not installed, and the first player who drives a vehicle that just came out of a script. Never a second key for the same plate; a key is never taken back. esx_garage: set `Config.Settings.vehicleKeys = true` in `esx_garage/config.lua` to show its "Give keys" button (a paid duplicate, 50 $ by default). JG Advanced Garages: set `Config.VehicleKeys = "qb-vehiclekeys"`. cd_garage is not detected: if you use its keys, set `Keys.enabled = false`.
+- **Key to start** (setting `Keys.engine`, off by default). The engine is kept off by the driver's own game when he has no key: a roleplay comfort, not a security barrier (a modified client can start without the key). Door and trunk locks are decided by the server.
+- **Keys of vehicles nobody owns** (job, rental, mission cars) open only the vehicle they were made for. Keys of owned vehicles follow the plate and the model.
+- **The ox_inventory trunk option.** ox_inventory adds its own "Open trunk" option when `inventory:target` is on. We show "Storage" only while the lid is open, and the server refuses trunk storage while the lid is closed or locked, from any option. With DisDev ox_target the ox_inventory option is hidden; with the original ox_target it stays visible but never opens a closed or locked trunk.
+- **Door options of ox_target.** The resource sets the replicated convar `ox_target:defaults` to `0` and puts it back at the stop. Players already connected when it starts see both options until they reconnect.
+- **Addon vehicles.** The tank size makes the price of a full tank. Vanilla vehicles are known by the server. For addon models set their size in `Fuel.tanks`; without it, 65 L are used until two different characters report the same size.
+- **Money.** A payment or refund whose result is unknown (framework error) is never repeated: the player is told it is being checked and the console tells you to check the balance first.
+
+## Repository
+
+| Folder | Content |
+|---|---|
+| `disdev_vehicles/` | the resource, copied as is into `resources/` (settings in `config.lua` and `config/`, factory data in `shared/` and `server/data/`) |
+| `disdev_vehicles/tests/` | offline Lua tests, run with `node tools/test.mjs` (Lua 5.4) |
+| `tools/` | `test.mjs` (offline tests), `release.mjs` (builds the release zip) |
+| `docs/` | release checklist |
+
+## Contributing and support
+
+- Bug, idea: open an [issue](https://github.com/Skyrise-Off/disdev-vehicles/issues/new/choose). See [CONTRIBUTING.md](CONTRIBUTING.md).
+- Help with your server: [DisDev Discord](https://discord.gg/DrSNm7w7tP) (open a ticket).
+- Security: [SECURITY.md](SECURITY.md).
+
+If DisDev Vehicles is useful to you, a star helps others find it. You can also support our free work on [Patreon](https://www.patreon.com/disdevoff): it is optional, and the resource stays free for everyone.
+
+## More from DisDev
+
+Free and open source projects from the same team:
+
+- [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target): proximity prompts for ox_target: walk up and press E (MIT).
+- [DisDev IPL](https://github.com/Skyrise-Off/disdev-ipl): every GTA V and GTA Online interior in one resource (MIT).
+- [DisDev GTA5 Minigames](https://github.com/Skyrise-Off/disdev-gta5-minigames): the GTA V minigames for FiveM developers (MIT).
+- [DisDev Item Images](https://github.com/Skyrise-Off/disdev-item-images): free item icons for FiveM inventories (CC0).
+- [DisDev GTA Docs](https://github.com/Skyrise-Off/disdev-gta-docs): documentation for FiveM developers, in 14 languages (CC0).
+
+## License
+
+[MIT](LICENSE), by DisDev. Usable in free and paid scripts; keep the license notice. Credits and fonts: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

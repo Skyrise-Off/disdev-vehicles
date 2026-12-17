@@ -1,0 +1,5 @@
+dist/
+*.log
+.vscode/
+node_modules/
+disdev_vehicles/tests/out/

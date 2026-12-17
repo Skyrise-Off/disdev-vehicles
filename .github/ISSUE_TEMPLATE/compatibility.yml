@@ -1,0 +1,23 @@
+name: Compatibility with another script
+description: A garage, key, fuel or inventory script does not work with DisDev Vehicles.
+labels: [compatibility]
+body:
+  - type: input
+    id: script
+    attributes:
+      label: Script and version
+      description: Name of the other script and where you got it (public link if there is one).
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What goes wrong
+      description: For example the key is not given when the vehicle comes out of the garage, or two fuel levels fight.
+    validations:
+      required: true
+  - type: textarea
+    id: api
+    attributes:
+      label: Exports or events it uses
+      description: Names only (facts), in your own words. Do not paste code of a script you do not own.

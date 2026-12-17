@@ -1,0 +1,35 @@
+name: Bug report
+description: Something does not work as the README says.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: What you did, what you expected, what happened instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: disdev_vehicles version
+    validations:
+      required: true
+  - type: input
+    id: stack
+    attributes:
+      label: Framework, inventory and ox_target
+      description: For example ESX Legacy 1.12, ox_inventory 2.44, DisDev ox_target 1.4.1 or the original ox_target.
+    validations:
+      required: true
+  - type: input
+    id: others
+    attributes:
+      label: Other vehicle, key, garage or fuel scripts
+      description: Names of the scripts that also touch vehicles (garage, keys, fuel, HUD).
+  - type: textarea
+    id: console
+    attributes:
+      label: Console output
+      description: The server console and the F8 console around the problem, with any error.
+      render: text

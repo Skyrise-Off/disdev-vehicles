@@ -1,0 +1,27 @@
+name: In-game check (QBCore / Qbox / original ox_target)
+description: Tell us what works and what does not on a framework or setup the studio has not played yet.
+labels: [in-game check]
+body:
+  - type: input
+    id: setup
+    attributes:
+      label: Framework, inventory and ox_target
+      description: For example QBCore with qb-inventory, Qbox with ox_inventory, original ox_target.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: disdev_vehicles version
+    validations:
+      required: true
+  - type: textarea
+    id: ok
+    attributes:
+      label: What works
+      description: Keys, doors, seats, trunk, theft, fuel: what you checked and it is fine.
+  - type: textarea
+    id: problems
+    attributes:
+      label: What does not
+      description: What is wrong, and the console output if there is an error.
