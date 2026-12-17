@@ -1,0 +1,24 @@
+{
+  "$schema": "https://raw.githubusercontent.com/LuaLS/vscode-lua/master/setting/schema.json",
+  "runtime": {
+    "version": "Lua 5.4",
+    "nonstandardSymbol": ["/**/", "`", "+=", "-=", "*=", "/=", "<<=", ">>=", "&=", "|=", "^="],
+    "plugin": "${env:CFX_LUALS_ADDON}/plugin.lua"
+  },
+  "workspace": {
+    "library": [
+      "${env:CFX_LUALS_ADDON}/library",
+      "${env:DISDEV_ROOT}/serveur-test/server-data/resources/[ox]/ox_lib",
+      "${env:DISDEV_ROOT}/serveur-test/server-data/resources/[ox]/oxmysql/lib",
+      "${env:DISDEV_ROOT}/serveur-test/server-data/resources/[esx]/es_extended",
+      "${env:DISDEV_ROOT}/serveur-test/server-data/resources/[esx]/esx_lib",
+      "${env:DISDEV_ROOT}/serveur-test-qb/server-data/resources/[qb]/qb-core",
+      "${env:DISDEV_ROOT}/serveur-test-qb/server-data/resources/[qb]/qb-inventory"
+    ],
+    "ignoreDir": [".git", ".github", ".vscode", "node_modules", "web", "docs", "vente", "install"],
+    "checkThirdParty": false
+  },
+  "diagnostics": {
+    "globals": ["lib", "cache", "locale", "Config", "MySQL", "DisDev"]
+  }
+}

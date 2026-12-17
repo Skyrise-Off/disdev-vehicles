@@ -1,0 +1,4 @@
+# Third-party JSON library of the offline tests (kept as written by its authors)
+tests/lua/json.lua
+# Item fragments (entries only, pasted into the inventory items file by outils/ajouter-items.ps1): not standalone Lua
+install/

@@ -1,0 +1,10 @@
+{
+  "name": "disdev-vehicles-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Centred prompt of the trunk (static page, no dependency): copied to web/build",
+  "license": "MIT",
+  "scripts": {
+    "build": "node build.mjs"
+  }
+}
