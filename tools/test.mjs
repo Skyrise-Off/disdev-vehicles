@@ -22,7 +22,7 @@ if (version.error || !/Lua 5\.4/.test(`${version.stdout}${version.stderr}`)) {
 }
 
 // core_schema checks the optional /disdev page against the code of disdev_core and is skipped when it is absent.
-const suites = ['trunk', 'keys', 'fuel', 'client', 'bridge', 'core_schema'];
+const suites = ['trunk', 'keys', 'fuel', 'client', 'bridge', 'items', 'core_schema'];
 let failed = 0;
 for (const suite of suites) {
   const report = join(out, `${suite}.txt`);

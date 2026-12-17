@@ -26,6 +26,8 @@
 -- | newVehicleStashId()                       | session-unique id of a vehicle stash (registered when opened) | —      |
 -- | isTempStash(id) / removeStash(id)         | boolean: one of our session stashes / — empties and removes it | false / — |
 -- | forgetStash(id)                           | — drops an id that is not ours (never cleared)             | —         |
+-- | itemState(name)                           | 'ready' | 'restart' | 'missing' (our items, without disdev_core) | nil (unknown) |
+-- | setItemImages(map)                        | boolean: picture of each created item of the list (createItem hook) | false |
 -- | registerUsable(item, fn)                  | boolean: fn(source, slot) when a player uses the item      | false     |
 -- | imageUrl(name)                            | nui:// address of install/images/<name>.png we ship        | nil       |
 -- Keys on qb-inventory: not supported yet (porting phase, the key rules): every function answers « unreadable »,
@@ -546,7 +548,8 @@ function Inv.closeFor(source)
 end
 
 ---Makes an item usable: fn(source, slot). ESX.RegisterUsableItem: the key item has no ox_inventory export (installed
----by disdev_core from the table `items`, or pasted from install/ox_items.lua), so ox_inventory hands its use to ESX.
+---by disdev_core or server/items.lua from the table `items`, or pasted from install/ox_items.lua), so ox_inventory hands
+---its use to ESX.
 ---@param item string
 ---@param fn fun(source: integer, slot: integer?)
 ---@return boolean
@@ -561,6 +564,9 @@ function Inv.registerUsable(item, fn)
         end)
     end
     -- QBCore / Qbox (TODO port): exports.qbx_core:CreateUseableItem / QBCore.Functions.CreateUseableItem
+    if not Fw.framework() then
+        return false -- framework not started yet: done again at its start (server/main.lua)
+    end
     return done or Inv.keysSupported()
 end
 
@@ -581,4 +587,80 @@ function Inv.imageUrl(name)
             or false
     end
     return images[name] or nil
+end
+
+---------------------------------------------------------------- our items without disdev_core
+
+-- Keys only a row copied from the SQL table `items` carries: ox_inventory registers such a row as it is during its
+-- start, an item of data/items.lua never has them (same reading as disdev_core, bridge/inventory/ox.lua).
+local SQL_ROW_KEYS = { 'can_remove', 'rare', 'stackable', 'closeonuse' }
+
+---Is this item known to the inventory? 'ready' (loaded from its item list), 'restart' (copied from the table `items`
+---during this start of ox_inventory: the players get it after the next restart), 'missing'. nil = unknown (no
+---inventory started, export error). qb-inventory: 'missing' (Fw.installItems answers item_exists when it is known).
+---@param name string
+---@return string?
+function Inv.itemState(name)
+    if Inv.started() then
+        local ok, data = pcall(function()
+            return exports.ox_inventory:Items(name)
+        end)
+        if not ok then
+            return nil
+        end
+        if type(data) ~= 'table' then
+            return 'missing'
+        end
+        for i = 1, #SQL_ROW_KEYS do
+            if data[SQL_ROW_KEYS[i]] ~= nil then
+                return 'restart'
+            end
+        end
+        return 'ready'
+    end
+    if GetResourceState('qb-inventory') == 'started' then
+        return 'missing' -- TODO(port): read the shared items of QBCore
+    end
+    return nil
+end
+
+local imageHook = nil ---@type any id of our createItem hook
+local itemImages = {} ---@type table<string, string> item name -> nui:// address
+
+---Picture of each created item of this list (ox_inventory createItem hook: metadata.imageurl, never over a picture
+---already set). ONE hook, set again when the list changes or ox_inventory restarted (its hooks are dropped).
+---@param map table<string, string> item name -> nui:// address of one of our pictures (Inv.imageUrl)
+---@return boolean
+function Inv.setItemImages(map)
+    if imageHook and Inv.started() then
+        pcall(function()
+            exports.ox_inventory:removeHooks(imageHook)
+        end)
+    end
+    imageHook = nil
+    itemImages = map
+    local filter = {}
+    for name in pairs(map) do
+        filter[name] = true
+    end
+    if next(filter) == nil or not Inv.started() then
+        return next(filter) == nil
+    end
+    local ok, id = pcall(function()
+        return exports.ox_inventory:registerHook('createItem', function(payload)
+            -- an error here keeps the item as it is (createItem cannot refuse): never a broken creation
+            local fine, metadata = pcall(function()
+                local item = type(payload) == 'table' and payload.item or nil
+                local url = type(item) == 'table' and itemImages[item.name] or nil
+                local meta = type(payload.metadata) == 'table' and payload.metadata or {}
+                if url and meta.imageurl == nil and meta.image == nil then
+                    meta.imageurl = url
+                    return meta
+                end
+            end)
+            return fine and metadata or nil
+        end, { itemFilter = filter })
+    end)
+    imageHook = ok and id or nil
+    return imageHook ~= nil
 end

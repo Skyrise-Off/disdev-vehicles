@@ -42,10 +42,14 @@ Des libellés courts sur la partie du véhicule visée, avec ox_target : « Ouvr
 Deux minutes.
 
 1. Téléchargez **`disdev_vehicles-1.0.0.zip`** dans la [dernière release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (pas « Source code ») et placez le dossier `disdev_vehicles` dans vos `resources/`.
-2. Ajoutez `ensure disdev_vehicles` à `server.cfg`, **après** ox_lib, ox_target, ox_inventory et votre framework.
-3. L'objet clé : collez [`install/ox_items.lua`](disdev_vehicles/install/ox_items.lua) dans `ox_inventory/data/items.lua` (qb-inventory : [`install/qb_items.lua`](disdev_vehicles/install/qb_items.lua)). Les images sont lues dans cette ressource : rien à copier. (Avec `disdev_core`, facultatif, les objets s'installent tout seuls.)
-4. Retirez LegacyFuel (cette ressource fournit ses exports). Gardez ox_fuel ou un autre script d'essence si vous le préférez : notre partie essence se coupe toute seule.
-5. Vivement conseillé : `setr sv_stateBagStrictMode true`. Sans lui, FiveM laisse le client qui simule un véhicule écrire ses state bags, dont le niveau d'essence (`state.fuel`, partagé avec d'autres scripts). Les verrous de coffre restent sûrs dans tous les cas. La console le signale au démarrage.
+2. Ajoutez `ensure disdev_vehicles` à `server.cfg`, à n'importe quelle place : le serveur démarre ox_lib et ox_target avant lui, et votre framework, votre inventaire et vos autres scripts sont suivis pendant que le serveur tourne.
+
+C'est tout. La clé de véhicule et le cloneur de clé s'installent tout seuls (avec ou sans `disdev_core`) ; sur ESX + ox_inventory, la console vous demande une seule fois de redémarrer le serveur deux fois au tout premier démarrage (ox_inventory ne lit les nouveaux objets qu'à son démarrage). Les images sont lues dans cette ressource : rien à copier.
+
+> **Facultatif**
+> - **Un autre script d'essence** (LegacyFuel, ox_fuel, cdn-fuel…) : gardez-le si vous le préférez. Tant qu'il tourne, notre partie essence se coupe toute seule, le dit dans la console et dans `/disdev`, et nos exports LegacyFuel lui passent la main.
+> - **Qbox, ou QBCore avec ox_inventory** : ox_inventory n'y lit ses objets que dans `data/items.lua` ; la console vous dit d'y coller [`install/ox_items.lua`](disdev_vehicles/install/ox_items.lua).
+> - **Conseil de sécurité** : `setr sv_stateBagStrictMode true` dans `server.cfg`. Sans lui, FiveM laisse le client qui simule un véhicule écrire ses state bags, dont le niveau d'essence (`state.fuel`, partagé avec d'autres scripts). Les verrous de coffre restent sûrs dans tous les cas. La console le rappelle au démarrage.
 
 Il faut `ox_lib`, `ox_target` et OneSync. Facultatif : `oxmysql` (propriétaire du véhicule sans disdev_core), `ox_inventory` (clés et stockage du coffre), `disdev_core`.
 

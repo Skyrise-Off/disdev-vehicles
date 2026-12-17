@@ -17,7 +17,8 @@ repository('https://github.com/Skyrise-Off/disdev-vehicles')
 disdev_kind('example')
 
 -- Drop-in replacement of LegacyFuel: resources that depend on it start, `exports['LegacyFuel']:GetFuel` answers
--- (client/fuel_exports.lua listens to __cfx_export_LegacyFuel_*). Remove the real LegacyFuel from your server.
+-- (client/fuel_exports.lua listens to __cfx_export_LegacyFuel_*). A real LegacyFuel (or another fuel script) may stay:
+-- when it runs, our fuel turns itself off and the real one answers (server/fuel_compat.lua).
 provide('LegacyFuel')
 
 -- Every file is declared here (no require) and registers itself in the DisDev table (get-or-create).
@@ -88,7 +89,7 @@ server_scripts({
     'server/fuel_stations.lua',
     'server/fuel_payment.lua',
     'server/fuel_sessions.lua',
-    'server/items.lua', -- the key item installs itself through disdev_core (when it runs)
+    'server/items.lua', -- the key item installs itself (through disdev_core when it runs, else by itself)
     'server/disdev.lua', -- optional page of the DisDev Admin Center (only while disdev_core is started)
     'server/main.lua',
 })
@@ -106,6 +107,8 @@ files({
     'install/images/*.png', -- key pictures shown by ox_inventory through metadata.imageurl (nothing to copy)
 })
 
+-- Started before us by the server whatever the `ensure` order. Everything else (framework, inventory, oxmysql,
+-- disdev_core, other fuel or key scripts) is optional and followed while the server runs (server/main.lua).
 dependencies({
     '/onesync',
     'ox_lib',

@@ -33,6 +33,7 @@
 -- | audit / log / todo / resolveTodo   | journal and « À traiter » of the Center, console lines without it | — |
 -- | setCoreReady(ready)                | — (module registered / core restarted: queued lines sent)          | — |
 -- | onPlayerLoaded(fn)                 | — fn(source) once a character is loaded (core, else the framework)  | — |
+-- | installItems(items)                | written, nil, later (ESX: table `items`; QBCore + qb-inventory: AddItem) | nil, code |
 -- No security rule here: the callers check. Owners are kept K.OWNER_CACHE_MS per plate (plates trimmed).
 -- =====================================================================================================================
 local Fw = DisDev.module('Fw')
@@ -101,6 +102,15 @@ end
 Fw.framework = framework
 
 local shared = {} ---@type table<string, table>
+
+-- a framework (re)started after us: its shared object is read again (never the object of a stopped resource)
+AddEventHandler('onResourceStart', function(resource)
+    if resource == 'es_extended' then
+        shared.esx = nil
+    elseif resource == 'qb-core' then
+        shared.qb = nil
+    end
+end)
 
 ---Framework player (plain table of the framework) or nil.
 ---@param source integer
@@ -302,6 +312,125 @@ local function rows(query, params)
     end)
     local result = Citizen.Await(p)
     return type(result) == 'table' and result or nil
+end
+
+---------------------------------------------------------------- our items without disdev_core
+
+local MAX_ITEM_ROWS = 10 -- we have two items; a bound all the same
+
+---ESX: rows added to the framework table `items` (INSERT IGNORE: a row that exists is never changed). ox_inventory on
+---ESX copies every row it does not know into its data/items.lua at its next start (ox_inventory 2.48.2,
+---modules/items/server.lua). Same writer as disdev_core (bridge/server/esx_items.lua): the schema is never altered,
+---`stackable` / `closeonuse` only when the server already has those columns.
+---@param items { name: string, label: string, weight: integer, stack: boolean, close: boolean }[]
+---@return integer? written
+---@return string? code
+local function esxInstallItems(items)
+    local columns = rows(
+        'SELECT `COLUMN_NAME` AS `name` FROM `information_schema`.`COLUMNS` WHERE `TABLE_SCHEMA` = DATABASE() AND `TABLE_NAME` = ?',
+        { 'items' }
+    )
+    if not columns then
+        return nil, 'failed'
+    end
+    local set = {}
+    for i = 1, #columns do
+        if type(columns[i].name) == 'string' then
+            set[columns[i].name:lower()] = true
+        end
+    end
+    if not (set.name and set.label and set.weight) then
+        return nil, 'no_table'
+    end
+    local names = { '`name`', '`label`', '`weight`' }
+    if set.stackable then
+        names[#names + 1] = '`stackable`'
+    end
+    if set.closeonuse then
+        names[#names + 1] = '`closeonuse`'
+    end
+    local marks = ('(%s)'):format(('?, '):rep(#names - 1) .. '?')
+    local values, params = {}, {}
+    for i = 1, math.min(#items, MAX_ITEM_ROWS) do
+        local item = items[i]
+        values[#values + 1] = marks
+        params[#params + 1] = item.name
+        params[#params + 1] = item.label
+        params[#params + 1] = item.weight
+        if set.stackable then
+            params[#params + 1] = item.stack and 1 or 0
+        end
+        if set.closeonuse then
+            params[#params + 1] = item.close and 1 or 0
+        end
+    end
+    if #values == 0 then
+        return 0
+    end
+    -- an INSERT answers { affectedRows } through the same oxmysql query
+    local result = rows(
+        ('INSERT IGNORE INTO `items` (%s) VALUES %s'):format(table.concat(names, ', '), table.concat(values, ', ')),
+        params
+    ) --[[@as { affectedRows: integer? }?]]
+    local written = type(result) == 'table' and math.tointeger(result.affectedRows) or nil
+    if not written then
+        return nil, 'failed'
+    end
+    return written
+end
+
+---QBCore + qb-inventory: shared items added while the server runs (exports['qb-core']:AddItem, qb-core
+---server/exports.lua: false, 'item_exists' when the name is known). TODO(port): checked in game during the porting.
+---@param items { name: string, label: string, weight: integer, stack: boolean, close: boolean, image: string }[]
+---@return integer? written
+---@return string? code
+local function qbInstallItems(items)
+    local written = 0
+    for i = 1, math.min(#items, MAX_ITEM_ROWS) do
+        local item = items[i]
+        local ok, added = pcall(function()
+            return exports['qb-core']:AddItem(item.name, {
+                name = item.name,
+                label = item.label,
+                weight = item.weight,
+                type = 'item',
+                image = item.image .. '.png',
+                unique = not item.stack,
+                useable = true,
+                shouldClose = item.close,
+                description = '',
+            })
+        end)
+        if not ok then
+            return nil, 'failed'
+        end
+        if added == true then
+            written = written + 1
+        end
+    end
+    return written
+end
+
+---Adds our items the inventory does not know yet (only used while disdev_core is stopped: it does the same for every
+---DisDev script). `later` = true when the inventory reads them at its next start (ESX table `items`).
+---@param items table[] validated by server/items.lua (our two items)
+---@return integer? written rows or items added now (0 = all were known)
+---@return string? code 'unsupported' (this framework / inventory: by hand, install/), 'no_table', 'failed'
+---@return boolean? later
+function Fw.installItems(items)
+    if type(items) ~= 'table' then
+        return nil, 'failed'
+    end
+    local fw = framework()
+    if fw == 'esx' then
+        local written, code = esxInstallItems(items)
+        return written, code, true
+    end
+    if fw == 'qb' and GetResourceState('qb-inventory') == 'started' then
+        return qbInstallItems(items)
+    end
+    -- Qbox / QBCore with ox_inventory: ox_inventory reads only its data/items.lua there (TODO(port))
+    return nil, 'unsupported'
 end
 
 ---Owner of a plate without disdev_core. The plate is tried trimmed and padded to 8 characters (both are saved).

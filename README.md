@@ -42,10 +42,14 @@ Short labels on the part of the vehicle the player aims at, with ox_target: "Ope
 Takes two minutes.
 
 1. Download **`disdev_vehicles-1.0.0.zip`** from the [latest release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (not "Source code") and put the `disdev_vehicles` folder in your `resources/`.
-2. Add `ensure disdev_vehicles` to `server.cfg`, **after** ox_lib, ox_target, ox_inventory and your framework.
-3. The key item: paste [`install/ox_items.lua`](disdev_vehicles/install/ox_items.lua) into `ox_inventory/data/items.lua` (qb-inventory: [`install/qb_items.lua`](disdev_vehicles/install/qb_items.lua)). The pictures are read from this resource: nothing to copy. (With the optional `disdev_core`, the items install themselves.)
-4. Remove LegacyFuel (this resource provides its exports). Keep ox_fuel or another fuel script if you prefer it: our fuel part turns itself off.
-5. Strongly recommended: `setr sv_stateBagStrictMode true`. Without it FiveM lets the client that simulates a vehicle write its state bags, and the fuel level (`state.fuel`, shared with other scripts) is one of them. Trunk locks are safe either way. The console says it at start.
+2. Add `ensure disdev_vehicles` to `server.cfg`, anywhere: ox_lib and ox_target are started before it by the server, and your framework, inventory and other scripts are followed while the server runs.
+
+That's it. The vehicle key and the key cloner install themselves (with or without `disdev_core`); on ESX + ox_inventory the console asks you once to restart the server twice on the very first start (ox_inventory reads new items only at its start). The pictures are read from this resource: nothing to copy.
+
+> **Optional**
+> - **Another fuel script** (LegacyFuel, ox_fuel, cdn-fuel…): keep it if you prefer it. While it runs, our fuel part turns itself off, says so in the console and in `/disdev`, and our LegacyFuel exports relay to it.
+> - **Qbox, or QBCore with ox_inventory**: ox_inventory reads its items only from `data/items.lua` there; the console tells you to paste [`install/ox_items.lua`](disdev_vehicles/install/ox_items.lua) into it.
+> - **Security tip**: `setr sv_stateBagStrictMode true` in `server.cfg`. Without it FiveM lets the client that simulates a vehicle write its state bags, and the fuel level (`state.fuel`, shared with other scripts) is one of them. Trunk locks are safe either way. The console reminds you at start.
 
 Needs `ox_lib`, `ox_target` and OneSync. Optional: `oxmysql` (vehicle owner without disdev_core), `ox_inventory` (keys and trunk storage), `disdev_core`.
 

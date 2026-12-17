@@ -3,6 +3,13 @@
 All notable changes are listed here ([Keep a Changelog](https://keepachangelog.com/en/1.1.0/), [SemVer](https://semver.org/)).
 The version on top matches `fxmanifest.lua` and `config.lua`.
 
+## [Unreleased]
+
+### Changed
+- **Installation without a gesture**: drop the folder and add `ensure disdev_vehicles` anywhere in `server.cfg`. The vehicle key and the key cloner now install themselves without disdev_core too (ESX: rows added to the table `items`, the restarts left said once in the console; QBCore + qb-inventory: shared items added while the server runs; Qbox / QBCore with ox_inventory: one console line). The key cloner gets its picture from a createItem hook. A framework started (or restarted) after us makes the key usable at its start.
+- LegacyFuel no longer has to be removed: while it (or another fuel script) runs, our fuel turns itself off and says so in the console and `/disdev`.
+- `sv_stateBagStrictMode` is now an optional security tip of the README (the console line stays).
+
 ## [1.0.0] - 2026-12-18
 
 First public release.

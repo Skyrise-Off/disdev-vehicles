@@ -27,6 +27,8 @@ local SWEEP_MS = 60000
 local fuelLogged = nil ---@type string? other fuel script already written in the console
 local keysLogged = nil ---@type string? reason our keys are off, already written in the console
 local usable = {} ---@type table<string, boolean> key item names made usable
+-- frameworks: the `ensure` order does not matter, their start (re)applies what needs them
+local FRAMEWORKS = { es_extended = true, ['qb-core'] = true, qbx_core = true }
 
 DisDev.running = false -- true from the start of this resource to its stop (the trunk callbacks refuse outside)
 
@@ -169,6 +171,13 @@ AddEventHandler('onResourceStart', function(resource)
         Inv.forgetFrontStorage()
         applyStashHook() -- its hooks were lost with it
         applyKeys()
+        Items.sync() -- its item list was read again (and our picture hook lost)
+    elseif FRAMEWORKS[resource] then
+        usable = {} -- the usable items of the framework were lost with it (or never set: it started after us)
+        applyKeys()
+        Items.sync()
+    elseif resource == 'qb-inventory' or resource == 'disdev_core' or resource == 'oxmysql' then
+        Items.sync()
     elseif FuelCompat.watches(resource) then
         applyFuel()
     elseif KeysCompat.watches(resource) then
@@ -198,6 +207,8 @@ AddEventHandler('onResourceStop', function(resource)
     if resource == 'ox_inventory' then
         ServerSettings.setRuntime('oxInventory', false)
         SetTimeout(0, applyKeys)
+    elseif resource == 'disdev_core' then
+        Items.sync() -- we install our items ourselves again
     elseif FuelCompat.watches(resource) then
         SetTimeout(0, applyFuel) -- the state of the stopped resource is read after this event
     elseif KeysCompat.watches(resource) then
