@@ -21,7 +21,7 @@
 
 Version 1.0.0. Tested in game on **ESX Legacy** with ox_inventory and [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). The bridge for **QBCore** and **Qbox**, the original ox_target and qb-inventory are covered by the offline tests (`node tools/test.mjs`) and by the studio's security reviews, **not by a game session yet**: please report what you see. The resource monitor figures are not measured yet (the code is built to do nothing at rest: no loop on foot).
 
-> **Texts in game.** The player texts are in French (`locales/fr.json`) for now. Until `en.json` ships, add `setr ox:locale "fr"` to your `server.cfg`, otherwise ox_lib (default language `en`) shows the raw keys.
+> **Languages.** The player texts ship in 14 languages (`locales/`): fr, en, de, es, pt-br, nl, pl, tr, it, cs, sv, da, ro, hu. The language follows ox_lib: set it with `setr ox:locale "de"` in your `server.cfg` (default `en`). The translations beyond French and English are machine-assisted and not yet proofread by native speakers: corrections are welcome.
 
 ## What it does
 
@@ -36,9 +36,6 @@ Short labels on the part of the vehicle the player aims at, with ox_target: "Ope
 - **Server authority**: distance, instance, speed, lock, money and every price are checked and computed by the server. The client is never trusted.
 - **Plays well with your scripts**: it provides the exports of LegacyFuel and `state.fuel` like ox_fuel; if another fuel script runs, our fuel part switches itself off and relays to it; if another key script runs (qb-vehiclekeys, qbx_vehiclekeys, wasabi_carlock...), our keys switch themselves off.
 
-## Screenshots
-
-Not published yet: they will be added in a later release.
 
 ## Install
 
@@ -67,7 +64,7 @@ Everything works at the first `ensure`. Three layers, the last one wins:
 
 1. the commented files [`config.lua`](disdev_vehicles/config.lua) and [`config/*.lua`](disdev_vehicles/config) (keys, theft, doors, trunk, fuel, stations);
 2. convars in `server.cfg`: `setr disdev_vehicles:<Section>.<key> <value>`, for example `setr disdev_vehicles:Fuel.tankMinutes 90`;
-3. if the optional resource `disdev_core` runs: the `/disdev` > Vehicles page, applied live.
+3. if the optional resource `disdev_core` (the DisDev Admin Center, sold separately) runs: the `/disdev` > Vehicles page, applied live.
 
 A missing or wrong value falls back to its factory value.
 

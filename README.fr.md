@@ -21,7 +21,7 @@
 
 Version 1.0.0. Testée en jeu sur **ESX Legacy** avec ox_inventory et [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). La passerelle **QBCore** et **Qbox**, l'ox_target d'origine et qb-inventory sont couverts par les tests hors ligne (`node tools/test.mjs`) et par les revues de sécurité du studio, **pas encore par une session en jeu** : dites-nous ce que vous constatez. Les chiffres du moniteur de ressources ne sont pas encore mesurés (le code est conçu pour ne rien faire au repos : aucune boucle à pied).
 
-> **Textes en jeu.** Les textes des joueurs sont en français (`locales/fr.json`) pour l'instant. Tant que `en.json` n'est pas livré, ajoutez `setr ox:locale "fr"` à votre `server.cfg`, sinon ox_lib (langue `en` par défaut) affiche les clés brutes.
+> **Langues.** Les textes des joueurs sont livrés en 14 langues (`locales/`) : fr, en, de, es, pt-br, nl, pl, tr, it, cs, sv, da, ro, hu. La langue suit ox_lib : réglez-la avec `setr ox:locale "fr"` dans votre `server.cfg` (`en` par défaut). Les traductions autres que le français et l'anglais sont assistées par machine et pas encore relues par des natifs : les corrections sont les bienvenues.
 
 ## Ce que ça fait
 
@@ -36,9 +36,6 @@ Des libellés courts sur la partie du véhicule visée, avec ox_target : « Ouvr
 - **Serveur autoritaire** : distance, instance, vitesse, verrou, argent et chaque prix sont vérifiés et calculés par le serveur. Le client n'est jamais cru.
 - **S'entend avec vos scripts** : exports de LegacyFuel et `state.fuel` comme ox_fuel ; si un autre script d'essence tourne, notre partie essence se coupe et lui relaie les valeurs ; si un autre script de clés tourne (qb-vehiclekeys, qbx_vehiclekeys, wasabi_carlock...), nos clés se coupent.
 
-## Captures d'écran
-
-Pas encore publiées : elles seront ajoutées dans une prochaine version.
 
 ## Installation
 
@@ -67,7 +64,7 @@ Tout marche dès le premier `ensure`. Trois niveaux, le dernier gagne :
 
 1. les fichiers commentés [`config.lua`](disdev_vehicles/config.lua) et [`config/*.lua`](disdev_vehicles/config) (clés, vol, portières, coffre, essence, stations) ;
 2. des convars dans `server.cfg` : `setr disdev_vehicles:<Section>.<nom> <valeur>`, par exemple `setr disdev_vehicles:Fuel.tankMinutes 90` ;
-3. si la ressource facultative `disdev_core` tourne : la page `/disdev` > Véhicules, appliquée en direct.
+3. si la ressource facultative `disdev_core` (le DisDev Admin Center, vendu séparément) tourne : la page `/disdev` > Véhicules, appliquée en direct.
 
 Une valeur absente ou fausse reprend sa valeur d'usine.
 

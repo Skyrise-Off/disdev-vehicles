@@ -23,7 +23,7 @@ First public release.
 
 ### Known limits
 - Tested in game on ESX Legacy only; QBCore, Qbox, the original ox_target and qb-inventory are covered by the offline tests, not by a game session yet.
-- Player texts are in French only (`locales/fr.json`) for now.
+- Player texts ship in 14 languages; apart from French and English they are not yet proofread by native speakers.
 - Resource monitor figures are not measured yet.
 
 [1.0.0]: https://github.com/Skyrise-Off/disdev-vehicles/releases/tag/v1.0.0
