@@ -44,6 +44,27 @@ Config.Stations = {
         { x = 1208.0, y = 2659.9, z = 36.9, radius = 15.0 },
         { x = 49.6, y = 2779.1, z = 57.0, radius = 15.0 },
     },
+    -- Charging stations of electric vehicles. The game has none: the script places its own at these positions
+    -- (x, y, z on the ground, h = heading in degrees). Factory list: one charger per station that has an air unit, right
+    -- beside it, away from the pumps. An electric car charges only at a charger, the others only at a pump.
+    -- 100 at most. Without the `chargers` line, the factory list is used.
+    chargers = {
+        { x = 1194.54, y = -1390.04, z = 34.4, h = 90.0 },
+        { x = -61.57, y = -2537.38, z = 5.19, h = -125.0 },
+        { x = -333.19, y = -1455.46, z = 29.54, h = 0.0 },
+        { x = -725.91, y = -906.89, z = 18.05, h = 0.0 },
+        { x = -546.29, y = -1220.38, z = 17.31, h = 65.0 },
+        { x = -2076.76, y = -298.38, z = 12.29, h = -6.0 },
+        { x = 624.46, y = 248.13, z = 102.06, h = 150.0 },
+        { x = 2556.73, y = 347.47, z = 107.65, h = 0.0 },
+        { x = 172.92, y = 6600.3, z = 31.07, h = 100.0 },
+        { x = -92.0, y = 6390.6, z = 30.68, h = -134.7 },
+        { x = 1698.84, y = 4918.01, z = 41.11, h = -34.5 },
+        { x = 2690.76, y = 3266.61, z = 54.28, h = -120.4 },
+        { x = 1017.85, y = 2656.15, z = 38.74, h = 90.7 },
+        { x = 63.43, y = 2789.79, z = 56.92, h = 53.0 },
+    },
+    extraChargers = {}, -- models of a charger already placed by a custom map (each one becomes a charger), 30 at most
 }
 
 -- These vehicles are charged ("Charge", price per kWh) instead of refuelled. Factory list: the electric models of the

@@ -271,8 +271,9 @@ function ClientKeys.onFx(netId, locked, actor)
             end
             Wait(250)
             if DoesEntityExist(vehicle) then
-                SetVehicleIndicatorLights(vehicle, 0, false)
-                SetVehicleIndicatorLights(vehicle, 1, false)
+                -- back to the lights of the vehicle (hazard lights left on stay on: client/indicators.lua)
+                local Indicators = DisDev.module('ClientIndicators')
+                Indicators.apply(vehicle, Indicators.modeOf(vehicle))
             end
             Wait(150)
         end
@@ -299,7 +300,7 @@ local function doorOption(door, lock)
             return c.keys
                 and c.lockVehicle
                 and not cache.vehicle
-                and (GetVehicleDoorLockStatus(entity) > 1) ~= lock
+                and (Doors.lockStatus(entity) > 1) ~= lock
                 and ClientKeys.hasKey(entity)
                 and Doors.atDoor(entity, coords, door)
         end,

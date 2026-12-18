@@ -10,6 +10,11 @@
 //   { action: 'progress', data: { visible, ms?, label?, quit? } }  progress ring of the key cloner (no focus).
 // Beacon of a stolen vehicle (client/beacon.lua), never the focus:
 //   { action: 'beacon', data: { visible, state?: 'idle' | 'active', title?, text? } }
+// Mileage chip above it (client/mileage.lua shows and hides it), never the focus:
+//   { action: 'mileage', data: { visible, title?, text? } }  text already formatted (« 12 345 km »)
+// Seatbelt sound of this player only (client/seatbelt.lua), never the focus:
+//   { action: 'beltSound', data: { on: boolean, volume: number 0-1 } }  on = buckle click, off = release + webbing
+//   rolling back. Made by Web Audio (filtered noise and short tones): no sound file is shipped.
 (function () {
   'use strict';
   var root = document.getElementById('prompt');
@@ -244,10 +249,104 @@
     beaconEl.hidden = false;
   }
 
+  // ------------------------------------------------------------------ mileage chip on the HUD
+  var mileageEl = document.getElementById('mileage');
+
+  function showMileage(data) {
+    if (!data || data.visible !== true) {
+      mileageEl.hidden = true;
+      return;
+    }
+    document.getElementById('mileage-title').textContent = text(data.title, 40);
+    document.getElementById('mileage-sub').textContent = text(data.text, 32);
+    mileageEl.hidden = false;
+  }
+
+  // ---------------------------------------------------------------- seatbelt sound (Web Audio, no file)
+  var audio = null;
+  var noise = null;
+
+  function audioContext() {
+    if (!audio) {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audio = new Ctx();
+      // half a second of white noise, reused by every click and by the webbing
+      noise = audio.createBuffer(1, Math.floor(audio.sampleRate * 0.5), audio.sampleRate);
+      var samples = noise.getChannelData(0);
+      for (var i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+    }
+    if (audio.state === 'suspended') audio.resume();
+    return audio;
+  }
+
+  // a burst of noise through a band-pass filter: the metal of the buckle (freqTo sweeps it: the webbing)
+  function burst(out, at, length, freq, freqTo, q, level) {
+    var src = audio.createBufferSource();
+    src.buffer = noise;
+    var band = audio.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = q;
+    band.frequency.setValueAtTime(freq, at);
+    if (freqTo) band.frequency.exponentialRampToValueAtTime(freqTo, at + length);
+    var gain = audio.createGain();
+    gain.gain.setValueAtTime(0.0001, at);
+    gain.gain.exponentialRampToValueAtTime(level, at + Math.min(0.004, length / 4));
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    src.connect(band);
+    band.connect(gain);
+    gain.connect(out);
+    src.start(at, Math.random() * 0.2, length + 0.02);
+  }
+
+  // a short tone fading out: the body of a click (low thunk) or the ring of the latch (high, quiet)
+  function tone(out, at, length, hz, level) {
+    var osc = audio.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(hz, at);
+    osc.frequency.exponentialRampToValueAtTime(hz * 0.8, at + length);
+    var gain = audio.createGain();
+    gain.gain.setValueAtTime(level, at);
+    gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(gain);
+    gain.connect(out);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  }
+
+  function beltSound(data) {
+    var volume = data && typeof data.volume === 'number' ? Math.max(0, Math.min(1, data.volume)) : 0;
+    if (volume <= 0 || !audioContext()) return;
+    var out = audio.createGain();
+    out.gain.value = volume * 0.9;
+    out.connect(audio.destination);
+    var t = audio.currentTime + 0.01;
+    if (data.on === true) {
+      // the tongue slides in, then the latch snaps shut
+      burst(out, t, 0.018, 3200, 0, 1.2, 0.5);
+      tone(out, t, 0.03, 190, 0.25);
+      burst(out, t + 0.085, 0.012, 5200, 0, 2.5, 0.9);
+      tone(out, t + 0.085, 0.07, 2300, 0.06);
+      tone(out, t + 0.085, 0.025, 260, 0.35);
+    } else {
+      // the button releases the tongue, the webbing rolls back into the pillar, the retractor stops
+      burst(out, t, 0.012, 2600, 0, 1.5, 0.7);
+      tone(out, t, 0.03, 170, 0.3);
+      burst(out, t + 0.05, 0.36, 1400, 450, 0.9, 0.22);
+      burst(out, t + 0.43, 0.014, 2000, 0, 1.5, 0.35);
+      tone(out, t + 0.43, 0.025, 150, 0.2);
+    }
+    setTimeout(function () {
+      out.disconnect();
+    }, 800);
+  }
+
   window.addEventListener('message', function (event) {
     var msg = event.data;
     if (!msg) return;
     if (msg.action === 'beacon') return showBeacon(msg.data);
+    if (msg.action === 'mileage') return showMileage(msg.data);
+    if (msg.action === 'beltSound') return beltSound(msg.data);
     if (msg.action === 'trunkPrompt') showPrompt(msg.data);
     else if (msg.action === 'lock') showLock(msg.data);
     else if (msg.action === 'lockHide') onLockHide(msg.data);

@@ -33,4 +33,8 @@ Config.Keys = {
     -- (e.g. vomfeuer). Letters, digits, _ and - only, 64 characters at most, 200 makes at most.
     -- e.g. makeImages = { karin = 'karin_key' },
     makeImages = {},
+
+    -- Scripts allowed to change the plate of a vehicle (export ChangePlate): the keys, the trunk and the mileage follow the
+    -- new plate. Resource names; { } = none. Factory: the DisDev garage script.
+    plateCallers = { 'disdev_mechanicworks' },
 }

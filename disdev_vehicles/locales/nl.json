@@ -93,8 +93,6 @@
   "fuel_free_service": "Dienstvulling: gratis.",
   "fuel_free": "gratis",
   "fuel_nothing": "Er is niets afgeschreven.",
-  "fuel_progress": "Bezig met tanken",
-  "charge_progress": "Bezig met opladen",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L geschonken",

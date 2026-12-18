@@ -3,7 +3,7 @@
 
 -- The player inside a trunk: entry gesture, then he disappears (invisible to everyone, lid open or closed: product
 -- decision 11/12), held at a point of the vehicle so he moves with it. Inside the screen is BLACK (he sees nothing:
--- product decision) with one centred prompt of our own NUI (web/src, same look as the prompt of
+-- product decision 12/12) with one centred prompt of our own NUI (web/src, same look as the prompt of
 -- our ox_target): « [F] SORTIR DU COFFRE » while unlocked, « COFFRE VERROUILLÉ » greyed while locked, the forced exit
 -- once it is due. Never the text UI of ox_lib. No pause menu nor map, HUD hidden, moves cut. The screen, the
 -- visibility and the HUD are given back on EVERY exit (normal, forced, death, server, restore, resource stop). The

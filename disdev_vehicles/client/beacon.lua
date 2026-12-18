@@ -10,6 +10,7 @@
 -- chip hides behind the pause menu, the beep follows the rhythm of the tracker.
 local Beacon = DisDev.module('ClientBeacon')
 local K = DisDev.module('K')
+local ClientSettings = DisDev.module('ClientSettings')
 
 local shown = nil ---@type string? state on screen: 'idle' | 'active' | nil
 local hidden = false -- hidden behind the pause menu
@@ -17,7 +18,7 @@ local looping = false
 
 ---@param state string?
 local function send(state)
-    if state == nil or hidden then
+    if state == nil or hidden or ClientSettings.hudShows() then -- DisDev HUD shows the beacon itself: one display only
         SendNUIMessage({ action = 'beacon', data = { visible = false } })
         return
     end
@@ -96,6 +97,11 @@ function Beacon.onBag(bagName)
         return
     end
     SetTimeout(0, Beacon.refresh) -- the new value is readable after this handler
+end
+
+---DisDev HUD started or stopped: the chip leaves for its display, or comes back without it.
+function Beacon.redraw()
+    send(shown)
 end
 
 function Beacon.stop()

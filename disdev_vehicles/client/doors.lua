@@ -89,10 +89,23 @@ function Doors.cargoOpen(entity)
     return any and all
 end
 
+---Lock status of the doors (eVehicleLockState). A vehicle whose doors were locked one by one (another script) reads
+---« partial » (K.LOCK_PARTIAL) as a whole: the status of the driver door is the one a player meets at F then.
+---@param entity integer
+---@return integer
+function Doors.lockStatus(entity)
+    local status = GetVehicleDoorLockStatus(entity)
+    if status == K.LOCK_PARTIAL then
+        status = GetVehicleIndividualDoorLockStatus(entity, K.DOOR_FRONT_LEFT)
+        return status > K.LOCK_UNLOCKED and status or K.LOCK_UNLOCKED
+    end
+    return status
+end
+
 ---@param entity integer
 ---@return boolean
 local function locked(entity)
-    return GetVehicleDoorLockStatus(entity) > 1
+    return Doors.lockStatus(entity) > K.LOCK_UNLOCKED
 end
 
 ---Common filter of a door option: setting on, on foot, door there and whole; opening needs the vehicle unlocked,

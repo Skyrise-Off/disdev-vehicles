@@ -71,131 +71,246 @@ local function scenario(replace)
     facts.playerFar = ok == false and (err == 'err_too_far' or err == 'fuel_hose_short')
     Stubs.players[1].x = STATION.x
 
-    -- full: 32.5 L missing x 2 $ = 65 $, cash first
+    -- full (18/12, like a real pump): 32.5 L missing x 2 $ = 65 $ at most; the card (bank) was inserted at the take;
+    -- nothing is taken when the nozzle goes in, the nozzle is plugged into the vehicle (state of the player)
     later()
     Stubs.money = {}
     local plan
     ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
     plan = type(plan) == 'table' and plan or {}
-    facts.planned = ok == true and plan.litres == 32.5 and plan.price == 65 and plan.account == 'cash'
-    facts.paidFirst = Stubs.money[1] and Stubs.money[1].kind == 'remove' and Stubs.money[1].amount == 65
+    facts.planned = ok == true and plan.litres == 32.5 and plan.price == 65 and plan.account == 'bank'
+    facts.notTakenFirst = ok == true and #Stubs.money == 0
+    local held = Stubs.players[1].state.disdevFuelNozzle
+    facts.plugged = type(held) == 'table' and held.veh == 10
     facts.seconds = ok == true and math.abs(plan.seconds - 12.5) < 1e-6
     later(0)
-    ok, err = Stubs.call('fuel:start', 1, 10, 'full')
+    ok = Stubs.call('fuel:start', 1, 10, 'full')
     facts.oneSession = ok == false
-    -- stopped at once: nothing poured, everything back
+    -- the client can never end a plugged session (only the server: unplug, end, torn off)
+    facts.clientCannotFinish = Stubs.call('fuel:finish', 1, plan.sessionId, true) == false
+    -- unplugged at once: nothing poured, nothing taken, nozzle back in the hand
     local res
-    ok, res = Stubs.call('fuel:finish', 1, plan.sessionId, true)
+    ok, res = Stubs.call('pump:unplug', 1)
     res = type(res) == 'table' and res or {}
+    held = Stubs.players[1].state.disdevFuelNozzle
     facts.stopNow = ok == true
         and res.litres == 0
         and res.price == 0
-        and Stubs.players[1].cash == 1000
+        and #Stubs.money == 0
         and Stubs.vehicles[car].state.fuel == 50.0
-    facts.once = Stubs.call('fuel:finish', 1, plan.sessionId, false) == false
-
-    -- the whole time: full tank, 65 $ kept
-    later()
-    ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
-    plan = type(plan) == 'table' and plan or {}
+        and type(held) == 'table'
+        and held.veh == nil
+    -- the end of that session never comes back (closed once: nothing poured nor taken later)
     Stubs.advance(13000)
-    ok, res = Stubs.call('fuel:finish', 1, plan.sessionId, false)
-    res = type(res) == 'table' and res or {}
-    facts.full = ok == true
-        and res.litres == 32.5
+    facts.once = #Stubs.money == 0 and Stubs.vehicles[car].state.fuel == 50.0
+
+    -- the whole time: ended by the server by itself, full tank, 65 $ taken from the bank, the nozzle stays plugged
+    later()
+    Stubs.sent = {}
+    ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.advance(13000)
+    local done = Stubs.events('disdev_vehicles:fuel:done', 1)[1]
+    res = done and done.args[1] or {}
+    facts.full = res.litres == 32.5
         and res.price == 65
-        and Stubs.players[1].cash == 935
+        and Stubs.players[1].bank == 4935
+        and Stubs.players[1].cash == 1000
         and Stubs.vehicles[car].state.fuel == 100.0
+        and Stubs.players[1].state.disdevFuelNozzle.veh == 10
+    later()
+    ok, res = Stubs.call('pump:unplug', 1)
+    facts.unplugAfter = ok == true and res == nil and Stubs.players[1].bank == 4935
     later()
     ok, err = Stubs.call('fuel:start', 1, 10, 'full')
     facts.alreadyFull = ok == false and err == 'fuel_full'
 
-    -- half the time, stopped: half paid, the rest refunded
+    -- half the time, unplugged: the price of what was poured only
     Stubs.vehicles[car].state.fuel = 0.0
     later()
-    ok, plan = Stubs.call('fuel:start', 1, 10, 'full') -- 65 L, 130 $, 25 s
-    local cashBefore = Stubs.players[1].cash + (plan.price or 0)
+    Stubs.call('fuel:start', 1, 10, 'full') -- 65 L, 130 $ at most, 25 s
+    local bankBefore = Stubs.players[1].bank
     Stubs.advance(12500)
-    ok, res = Stubs.call('fuel:finish', 1, plan.sessionId, true)
+    ok, res = Stubs.call('pump:unplug', 1)
     res = type(res) == 'table' and res or {}
     facts.half = ok == true
         and res.litres > 30
-        and res.litres < 35
+        and res.litres < 36
         and res.price == math.ceil((res.litres or 0) * 2 - 1e-9)
-        and Stubs.players[1].cash == cashBefore - res.price
+        and Stubs.players[1].bank == bankBefore - res.price
     facts.halfLevel = math.abs(Stubs.vehicles[car].state.fuel - (res.litres or 0) / 65 * 100) < 0.2
 
-    -- a client that never finishes: closed by itself as stopped (seconds + grace)
-    Stubs.vehicles[car].state.fuel = 50.0
-    later()
-    ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
-    plan = type(plan) == 'table' and plan or {}
-    Stubs.advance(13000 + 10000 + 500)
-    facts.autoClose = Stubs.call('fuel:finish', 1, plan.sessionId, false) == false
-        and Stubs.vehicles[car].state.fuel == 100.0
-
-    -- amount: 5 L asked = 10 $
+    -- amount: 5 L asked = 10 $ at most
     Stubs.vehicles[car].state.fuel = 50.0
     later()
     ok, plan = Stubs.call('fuel:start', 1, 10, 'amount', 5)
     plan = type(plan) == 'table' and plan or {}
     facts.amount = ok == true and plan.litres == 5 and plan.price == 10
-    Stubs.call('fuel:finish', 1, plan.sessionId, true)
+    later()
+    Stubs.call('pump:unplug', 1)
     later()
     ok = Stubs.call('fuel:start', 1, 10, 'amount', -3)
     facts.badAmount = ok == false
 
-    -- not enough money: partial; nothing: refused
-    Stubs.players[1].cash, Stubs.players[1].bank = 20, 0
+    -- not enough money on the card: what it holds; nothing: refused
+    Stubs.players[1].cash, Stubs.players[1].bank = 0, 20
     Stubs.vehicles[car].state.fuel = 0.0
     later()
     ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
     plan = type(plan) == 'table' and plan or {}
     facts.partial = ok == true and plan.partial == true and plan.litres == 10 and plan.price == 20
-    Stubs.call('fuel:finish', 1, plan.sessionId, true)
-    Stubs.players[1].cash = 1
+    later()
+    Stubs.call('pump:unplug', 1)
+    Stubs.players[1].bank = 1
     later()
     ok, err, arg = Stubs.call('fuel:start', 1, 10, 'full')
     facts.noMoney = ok == false and err == 'fuel_no_money' and type(arg) == 'string'
-    Stubs.players[1].cash, Stubs.players[1].bank = 1000, 5000
 
-    -- payment refused by the framework (certain): nothing poured; unknown result: « en vérification » + staff line
+    -- the account emptied while it fills: the session stops at the next reading, only what it holds is taken
+    Stubs.players[1].bank = 5000
+    later()
+    Stubs.sent = {}
+    Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.players[1].bank = 3
+    Stubs.advance(2250)
+    done = Stubs.events('disdev_vehicles:fuel:done', 1)[1]
+    res = done and done.args[1] or {}
+    facts.fundsOut = done ~= nil and done.args[2] == 'fuel_funds_out' and res.price == 3 and Stubs.players[1].bank == 0
+    later()
+    Stubs.call('pump:unplug', 1)
+    -- the account lowered between two readings: never more than it holds (cap of the debit)
+    Stubs.players[1].bank = 5000
+    later()
+    Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.advance(1500)
+    Stubs.players[1].bank = 3
+    Stubs.now = Stubs.now + 250 -- past the rate limit, before the next reading
+    ok, res = Stubs.call('pump:unplug', 1)
+    res = type(res) == 'table' and res or {}
+    facts.capped = ok == true and (res.litres or 0) > 1 and res.price == 3 and Stubs.players[1].bank == 0
+    Stubs.players[1].cash, Stubs.players[1].bank = 1000, 5000
+    Stubs.vehicles[car].state.fuel = 50.0
+
+    -- payment refused by the framework at the end (certain): nothing taken, no staff line; unknown: a staff line
     Stubs.payFails = 'refused'
     later()
-    ok, err = Stubs.call('fuel:start', 1, 10, 'full')
-    facts.payFailed = ok == false and err == 'fuel_pay_failed' and Stubs.todos.fuel_money_check == nil
-    Stubs.payFails = 'error'
+    Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.advance(1750)
     later()
-    ok, err = Stubs.call('fuel:start', 1, 10, 'full')
-    facts.payUncertain = ok == false and err == 'fuel_pay_uncertain' and Stubs.todos.fuel_money_check ~= nil
+    ok, res = Stubs.call('pump:unplug', 1)
+    res = type(res) == 'table' and res or {}
+    facts.payFailed = ok == true and res.price == 0 and Stubs.todos.fuel_money_check == nil
+    Stubs.payFails = 'error'
+    Stubs.vehicles[car].state.fuel = 50.0
+    later()
+    Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.advance(1750)
+    later()
+    ok = Stubs.call('pump:unplug', 1)
+    facts.payUncertain = ok == true and Stubs.todos.fuel_money_check ~= nil
     Stubs.payFails = nil
     Stubs.todos.fuel_money_check = nil
+    Stubs.vehicles[car].state.fuel = 50.0
+
+    -- driving off plugged: the hose is torn off, what was poured is paid, the vehicle damaged (settings, by its owner),
+    -- the nozzle back, the pump out of service a few minutes
+    later()
+    Stubs.sent, Stubs.money = {}, {}
+    Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.advance(1750)
+    Stubs.vehicles[car].x = STATION.x + 3.5 -- 1.5 m: it left
+    Stubs.advance(750)
+    done = Stubs.events('disdev_vehicles:fuel:done', 1)[1]
+    res = done and done.args[1] or {}
+    local torn = Stubs.events('disdev_vehicles:fuel:torn')[1]
+    local back = Stubs.events('disdev_vehicles:pump:back', 1)[1]
+    facts.torn = done ~= nil
+        and (res.litres or 0) > 0
+        and (res.price or 0) > 0
+        and #Stubs.money == 1
+        and Stubs.money[1].amount == res.price
+        and torn ~= nil
+        and #Stubs.events('disdev_vehicles:fuel:torn') == 2 -- the 2 players near the pump (player 1 owns the car)
+        and torn.args[1] == 10
+        and torn.args[2] == 150
+        and torn.args[3] == 50
+        and back ~= nil
+        and back.args[1] == 'fuel_torn'
+        and Stubs.players[1].state.disdevFuelNozzle == nil
+    Stubs.vehicles[car].x = STATION.x + 2.0
+    later()
+    ok, err = Stubs.call('pump:take', 1, PUMP)
+    facts.outOfService = ok == false and err == 'fuel_out_of_service'
+    Stubs.now = Stubs.now + 3 * 60000
+    ok = Stubs.call('pump:take', 1, PUMP)
+    facts.backInService = ok == true
+    Stubs.vehicles[car].state.fuel = 50.0
+
+    -- the hand: past the hose (+ tolerance of the server) the nozzle goes back by itself
+    Stubs.sent = {}
+    Stubs.players[1].x = STATION.x + 9.0
+    Stubs.advance(750)
+    back = Stubs.events('disdev_vehicles:pump:back', 1)[1]
+    facts.leash = back ~= nil and back.args[1] == 'fuel_hose_end' and Stubs.players[1].state.disdevFuelNozzle == nil
+    Stubs.players[1].x = STATION.x
+    later()
+    Stubs.call('pump:take', 1, PUMP)
+
+    -- no card that can pay: no nozzle
+    Stubs.players[2].cash = 0
+    later()
+    ok, err = Stubs.call('pump:take', 2, vector3(STATION.x - 3.0, STATION.y, STATION.z))
+    facts.noCard = ok == false and err == 'fuel_no_money'
+    Stubs.players[2].cash = 1000
 
     -- free service: police car, police on duty
     local cop = Stubs.vehicle(11, { x = STATION.x + 2.0, y = STATION.y + 1.0, z = STATION.z, model = joaat('police') })
     Stubs.vehicles[cop].state.fuel = 10.0
     Stubs.players[1].job = { name = 'police', onDuty = true }
     later()
+    Stubs.money = {}
     ok, plan = Stubs.call('fuel:start', 1, 11, 'full')
     plan = type(plan) == 'table' and plan or {}
-    facts.free = ok == true and plan.price == 0 and plan.free == true
-    Stubs.call('fuel:finish', 1, plan.sessionId, true)
+    Stubs.advance(1750)
+    later()
+    Stubs.call('pump:unplug', 1)
+    facts.free = ok == true and plan.price == 0 and plan.free == true and #Stubs.money == 0
     Stubs.players[1].job = { name = 'police', onDuty = false }
     later()
     ok, plan = Stubs.call('fuel:start', 1, 11, 'full')
     plan = type(plan) == 'table' and plan or {}
     facts.offDutyPays = ok == true and plan.price > 0
-    Stubs.call('fuel:finish', 1, plan.sessionId, true)
+    later()
+    Stubs.call('pump:unplug', 1)
     Stubs.players[1].job = nil
 
     -- electric: price of the kWh, battery of 60 kWh when the handling has none
     local ev = Stubs.vehicle(12, { x = STATION.x + 2.0, y = STATION.y - 1.0, z = STATION.z, model = joaat('voltic') })
     Stubs.vehicles[ev].state.fuel = 50.0
     later()
+    -- the nozzle of a pump never charges an electric vehicle (18/12): a clear refusal, nothing paid
+    local bank = Stubs.players[1].bank
+    ok, err = Stubs.call('fuel:start', 1, 12, 'full')
+    facts.evAtPump = ok == false and err == 'fuel_use_charger' and Stubs.players[1].bank == bank
+    -- a charging cable: only at a known charger (our positions)
+    Stubs.call('pump:hang', 1)
+    later()
+    local CHARGER = vector3(STATION.x - 1.0, STATION.y, STATION.z)
+    ok, err = Stubs.call('pump:take', 1, CHARGER, 'charger')
+    facts.chargerUnknown = ok == false and err == 'charge_no_charger'
+    DisDev.S.Stations.chargers = { { x = CHARGER.x, y = CHARGER.y, z = CHARGER.z, h = 0.0 } }
+    later()
+    ok = Stubs.call('pump:take', 1, CHARGER, 'charger')
+    held = Stubs.players[1].state.disdevFuelNozzle
+    facts.chargerTaken = ok == true and type(held) == 'table' and held.kind == 'charger'
+    later()
+    ok, err = Stubs.call('fuel:start', 1, 10, 'full')
+    facts.fuelAtCharger = ok == false and err == 'charge_use_pump'
+    later()
     ok, plan = Stubs.call('fuel:start', 1, 12, 'full')
     plan = type(plan) == 'table' and plan or {}
     facts.electric = ok == true and plan.litres == 30 and plan.price == 30
-    Stubs.call('fuel:finish', 1, plan.sessionId, true)
+    later()
+    Stubs.call('pump:unplug', 1)
 
     -- a tank size reported by a client never changes a vanilla tank
     local stolen = Stubs.vehicle(13, { x = STATION.x + 2.0, y = STATION.y + 2.0, z = STATION.z, driver = 1 })
@@ -350,26 +465,39 @@ check('one nozzle per pump (fuel_pump_busy)', f.busy)
 check('engine running refused (fuel_engine_on)', f.engine)
 check('vehicle too far from the pump refused (fuel_hose_short)', f.hose)
 check('player too far from the vehicle refused', f.playerFar)
-check('full: 32,5 L missing (server level x tank of the server) = 65 $, cash first', f.planned)
-check('money taken in advance (RemoveMoney 65)', f.paidFirst)
+check('full: 32,5 L missing (server level x tank of the server) = 65 $ at most, card = bank', f.planned)
+check('card: nothing taken when the nozzle goes in', f.notTakenFirst)
+check('nozzle plugged into the vehicle (player state veh = network id)', f.plugged)
+check('the client can never end a plugged session', f.clientCannotFinish)
 check('time of the session from the pump setting (25 s for a full tank)', f.seconds)
 check('one session at a time', f.oneSession)
-check('stopped at once: nothing poured, everything refunded, level unchanged', f.stopNow)
-check('a session ends once (second finish refused)', f.once)
-check('complete session: full tank, 65 $ kept', f.full)
+check('unplugged at once: nothing poured nor taken, level unchanged, nozzle back in the hand', f.stopNow)
+check('a session ends once (its end timer takes nothing more)', f.once)
+check('complete session: ended by the server, full tank, 65 $ taken from the bank, still plugged', f.full)
+check('unplugged after the end: nothing more taken (no double debit)', f.unplugAfter)
 check('full tank refused (fuel_full)', f.alreadyFull)
-check('stopped half way: half the litres, their price, the rest refunded', f.half)
-check('stopped half way: the level matches the litres poured', f.halfLevel)
-check('a session nobody finished is closed by itself as stopped', f.autoClose)
+check('unplugged half way: debit = price of the litres poured', f.half)
+check('unplugged half way: the level matches the litres poured', f.halfLevel)
 check('amount: 5 L = 10 $', f.amount)
 check('amount below 1 L refused', f.badAmount)
-check('not enough money: partial refuel of what the player can pay', f.partial)
+check('not enough money: partial refuel of what the card holds', f.partial)
 check('not even 1 L: fuel_no_money with the price of 1 L', f.noMoney)
-check('payment refused by the framework: fuel_pay_failed, nothing poured', f.payFailed)
-check('payment with an unknown result: « en vérification » and a staff line', f.payUncertain)
+check('account emptied while filling: stopped (fuel_funds_out), only what it holds taken', f.fundsOut)
+check('debit capped by the funds available', f.capped)
+check('payment refused by the framework at the end: nothing taken, no staff line', f.payFailed)
+check('payment with an unknown result: a staff line', f.payUncertain)
+check('driving off plugged: hose torn off, poured paid once, damage of the settings, nozzle back', f.torn)
+check('torn off: the pump is out of service', f.outOfService)
+check('out of service only for the minutes of the settings', f.backInService)
+check('in the hand past the hose: the nozzle goes back (fuel_hose_end)', f.leash)
+check('no card that can pay: no nozzle (fuel_no_money)', f.noCard)
 check('free service: emergency car + listed job on duty', f.free)
 check('off duty: the police pays', f.offDutyPays)
 check('electric: kWh price, 60 kWh battery when the handling has none', f.electric)
+check('electric at a pump: « utilise une borne de recharge », nothing paid', f.evAtPump)
+check('charging cable: refused where no charger is known', f.chargerUnknown)
+check('charging cable taken at a known charger (kind charger in the state)', f.chargerTaken)
+check('petrol car with a charging cable: « utilise une pompe à essence »', f.fuelAtCharger)
 check('street car: random level between the bounds (20-60)', f.street)
 check('a vanilla tank size reported by a client is ignored', f.vanillaTank)
 check('init once per vehicle', f.initOnce)
@@ -493,25 +621,34 @@ do
     local ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
     check('a second request while the hook runs is refused', inner and inner[1] == false and inner[2] == 'err_wait')
     check('the first request goes on (one session)', ok == true and type(plan) == 'table')
-    -- character switch during the session: refunded offline to the payer, never to the new character
+    -- character switch during the session: what was poured is taken offline from the character who inserted the card
+    Stubs.advance(2000)
     Stubs.money = {}
     Stubs.players[1].identifier = 'char:1b'
-    local cash = Stubs.players[1].cash
+    local cash, bank = Stubs.players[1].cash, Stubs.players[1].bank
     Stubs.emit('disdev_core:playerLoaded', nil, 1)
+    Stubs.advance(250)
     local offline = Stubs.money[1]
     check(
-        'character switch: session closed, refund offline to the payer',
+        'character switch: session closed, poured paid offline by the card holder only',
         offline
-            and offline.kind == 'offline'
+            and offline.kind == 'offline_remove'
             and offline.identifier == 'char:1'
-            and offline.amount == 65
+            and offline.amount > 0
+            and offline.amount < 65
             and offline.account == 'bank'
+            and #Stubs.money == 1
             and Stubs.players[1].cash == cash
+            and Stubs.players[1].bank == bank
     )
     Stubs.players[1].identifier = 'char:1'
-    -- dropped during the session: offline refund, tried again while the character is still being saved
+    -- dropped during the session: poured paid offline, tried again while the character is still being saved; once
+    Stubs.vehicles[10 + 5000].state.fuel = 50.0
+    later()
+    Stubs.call('pump:take', 1, PUMP)
     later()
     ok, plan = Stubs.call('fuel:start', 1, 10, 'full')
+    Stubs.advance(2000)
     Stubs.money = {}
     local tries = 0
     Stubs.offlineAnswer = function()
@@ -522,8 +659,12 @@ do
         return true, 0
     end
     Stubs.emit('playerDropped', 1)
-    Stubs.advance(7000)
-    check('dropped: refund offline by identifier, tried again until saved', tries == 3 and #Stubs.money == 3)
+    Stubs.players[1] = nil
+    Stubs.advance(20000)
+    check(
+        'dropped: poured paid offline by identifier, tried again until saved, never twice',
+        tries == 3 and #Stubs.money == 3 and Stubs.money[3].kind == 'offline_remove' and Stubs.money[3].amount > 0
+    )
     Stubs.offlineAnswer = nil
     Stubs.player(1, { x = STATION.x, y = STATION.y, z = STATION.z, cash = 1000, bank = 5000 })
     -- the hook covers the jerrican too
@@ -637,6 +778,77 @@ local mutants = {
         fact = 'canForged',
     },
 }
+for _, m in ipairs({
+    {
+        name = 'electric charged with a pump nozzle',
+        file = 'server/fuel_sessions.lua',
+        from = "if electric ~= %(nozzle.kind == 'charger'%) then",
+        to = 'if false then',
+        fact = 'evAtPump',
+    },
+    {
+        name = 'cable taken anywhere',
+        file = 'server/fuel_stations.lua',
+        from = 'if not Stations.chargerAt%(pump%) then',
+        to = 'if false then',
+        fact = 'chargerUnknown',
+    },
+    {
+        name = 'kind lost',
+        file = 'server/fuel_stations.lua',
+        from = "kind = kind == 'charger' and 'charger' or 'pump'",
+        to = "kind = 'pump'",
+        fact = 'chargerTaken',
+    },
+}) do
+    mutants[#mutants + 1] = m
+end
+for _, m in ipairs({
+    {
+        name = 'hose never torn off',
+        file = 'server/fuel_stations.lua',
+        from = 'or #%(GetEntityCoords%(e%) %- n.at%) > K.PLUG_TEAR_M then',
+        to = 'and false then',
+        fact = 'torn',
+    },
+    {
+        name = 'account never read while filling',
+        file = 'server/fuel_sessions.lua',
+        from = 'if balance ~= nil and servedPrice%(s%) >= balance then',
+        to = 'if false then',
+        fact = 'fundsOut',
+    },
+    {
+        name = 'debit not capped by the funds',
+        file = 'server/fuel_payment.lua',
+        from = 'amount = math.min%(amount, balance%)',
+        to = 'local _ = balance',
+        fact = 'capped',
+    },
+    {
+        name = 'nozzle given without a card',
+        file = 'server/fuel_stations.lua',
+        from = 'if not account and not Payment.freeJob%(source%) then',
+        to = 'if false then',
+        fact = 'noCard',
+    },
+    {
+        name = 'client ends a plugged session',
+        file = 'server/fuel_sessions.lua',
+        from = 'if s and s.deferred then%s+return false %-%- a plugged nozzle',
+        to = 'if false then return false --',
+        fact = 'clientCannotFinish',
+    },
+    {
+        name = 'nozzle never back past the hose',
+        file = 'server/fuel_stations.lua',
+        from = 'elseif #%(GetEntityCoords%(ped%) %- n.pump%) > K.HOSE_LENGTH %+ 2.0 then',
+        to = 'elseif false then',
+        fact = 'leash',
+    },
+}) do
+    mutants[#mutants + 1] = m
+end
 for _, m in ipairs(mutants) do
     local source = m.file == 'server/fuel_sessions.lua' and base or Stubs.read(m.file)
     local mutated, n = source:gsub(m.from, m.to, 1)

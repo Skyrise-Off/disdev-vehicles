@@ -93,8 +93,6 @@
   "fuel_free_service": "Abastecimento de serviço: grátis.",
   "fuel_free": "grátis",
   "fuel_nothing": "Nada foi cobrado.",
-  "fuel_progress": "Abastecendo",
-  "charge_progress": "Recarregando",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L despejados",

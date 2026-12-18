@@ -42,6 +42,11 @@ local function build(raw)
     local fuel = type(v.fuel) == 'table' and v.fuel or {}
     local keys = type(v.keys) == 'table' and v.keys or {}
     local theft = type(v.theft) == 'table' and v.theft or {}
+    local mileage = type(v.mileage) == 'table' and v.mileage or {}
+    local belt = type(v.seatbelt) == 'table' and v.seatbelt or {}
+    local cruise = type(v.cruise) == 'table' and v.cruise or {}
+    local ind = type(v.indicators) == 'table' and v.indicators or {}
+    local D = Settings.DEFAULTS
     return {
         debug = v.debug == true,
         doors = doors.enabled ~= false,
@@ -66,6 +71,8 @@ local function build(raw)
         stations = type(fuel.stations) == 'table' and fuel.stations or {},
         blips = fuel.blips ~= 'none',
         extraPumps = type(fuel.extraPumps) == 'table' and fuel.extraPumps or {},
+        chargers = type(fuel.chargers) == 'table' and fuel.chargers or {},
+        extraChargers = type(fuel.extraChargers) == 'table' and fuel.extraChargers or {},
         electric = hashSet(fuel.electric),
         keys = keys.active == true, -- our key system runs (setting on, no other key script)
         keysOwner = keys.owner,
@@ -84,6 +91,26 @@ local function build(raw)
         clone = theft.clone ~= false,
         clonerSeconds = tonumber(theft.clonerSeconds) or 10,
         theftExcluded = type(theft.excludedModels) == 'table' and theft.excludedModels or {},
+        mileage = mileage.active == true, -- our counter runs (the server writes K.STATE_MILEAGE)
+        mileageUnit = (mileage.unit == 'km' or mileage.unit == 'mi') and mileage.unit or 'auto',
+        mileageShow = mileage.show ~= false,
+        belt = belt.active == true, -- our seatbelt runs (the server writes K.STATE_BELT)
+        beltKey = type(belt.key) == 'string' and belt.key or Settings.DEFAULTS.Seatbelt.key,
+        beltEject = belt.eject ~= false,
+        beltEjectSpeed = tonumber(belt.ejectSpeed) or 70,
+        beltEjectDrop = tonumber(belt.ejectDrop) or 45,
+        beltEjectDamage = tonumber(belt.ejectDamage) or 25,
+        beltBlockExit = belt.blockExit == true,
+        beltVolume = math.max(0, math.min(100, tonumber(belt.volume) or Settings.DEFAULTS.Seatbelt.volume)),
+        cruise = cruise.active == true, -- our cruise control runs (the server writes K.STATE_CRUISE)
+        cruiseKey = type(cruise.key) == 'string' and cruise.key or D.Cruise.key,
+        cruiseMin = tonumber(cruise.minSpeed) or D.Cruise.minSpeed,
+        cruiseStep = tonumber(cruise.step) or D.Cruise.step,
+        indicators = ind.active == true, -- our indicators run (the server writes K.STATE_INDICATORS)
+        indicatorKeyLeft = type(ind.keyLeft) == 'string' and ind.keyLeft or D.Indicators.keyLeft,
+        indicatorKeyRight = type(ind.keyRight) == 'string' and ind.keyRight or D.Indicators.keyRight,
+        indicatorKeyHazard = type(ind.keyHazard) == 'string' and ind.keyHazard or D.Indicators.keyHazard,
+        indicatorAutoCancel = ind.autoCancel ~= false,
     }
 end
 
@@ -93,6 +120,32 @@ DisDev.C = build(GlobalState[K.GLOBAL])
 function ClientSettings.onChange(fn)
     listeners[#listeners + 1] = fn
 end
+
+-- DisDev HUD running (GlobalState written by its server at start, cleared at its stop): it shows the vehicle values
+-- (seatbelt, cruise control, mileage, beacon). One display only: our own chips and notifications are kept for servers
+-- without it (rule of 18/12).
+local hudShown = GlobalState.disdevHudActive == true
+local hudListeners = {}
+
+---@return boolean
+function ClientSettings.hudShows()
+    return hudShown
+end
+
+---@param fn fun(shown: boolean)
+function ClientSettings.onHud(fn)
+    hudListeners[#hudListeners + 1] = fn
+end
+
+AddStateBagChangeHandler('disdevHudActive', 'global', function(_, _, value)
+    hudShown = value == true -- GlobalState is updated after the handlers: the new value is passed on here
+    for i = 1, #hudListeners do
+        local ok, err = pcall(hudListeners[i], hudShown)
+        if not ok then
+            DisDev.error(('hud listener failed: %s'):format(tostring(err)))
+        end
+    end
+end)
 
 ---@param model integer
 ---@return boolean

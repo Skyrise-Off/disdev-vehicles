@@ -93,8 +93,6 @@
   "fuel_free_service": "Dienst-Tankung: kostenlos.",
   "fuel_free": "kostenlos",
   "fuel_nothing": "Es wurde nichts abgebucht.",
-  "fuel_progress": "Tanken läuft",
-  "charge_progress": "Aufladen läuft",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L ausgegossen",

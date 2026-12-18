@@ -2,10 +2,14 @@
 -- Support, updates and other scripts: https://discord.gg/DrSNm7w7tP
 
 -- At the filler cap (bones petroltank, petroltank_l, petroltank_r; else the back left of the vehicle):
---   nozzle in hand: « Faire le plein » / « Choisir la quantité » (electric: « Recharger » / « Choisir la charge »);
+--   nozzle of a pump in hand: « Faire le plein » / « Choisir la quantité »; cable of a charging station in hand:
+--   « Recharger » / « Choisir la charge » (the server refuses the wrong kind of vehicle with a clear message);
 --   jerrican in hand: « Verser le jerrican ».
--- The server plans the litres and the price and takes the money first; this file plays the animation (ox_lib progress,
--- cancelled with X), shows the litres climbing, then tells the server it ended (or was stopped).
+-- Nozzle / cable (18/12, like a real pump): « Faire le plein » plugs it into the vehicle; the server plans the litres
+-- and runs the session; the player waits where he likes (the litres climbing are shown within K.PLUG_REACH of the
+-- vehicle), and « Débrancher » ends it at any time; the server takes from the card the price of what was poured and
+-- tells the result (fuel:done). Jerrican: the server takes the money first, this file plays the animation (ox_lib
+-- progress, cancelled with X), shows the litres climbing, then tells the server it ended (or was stopped).
 local FuelRefuel = DisDev.module('FuelRefuel')
 local FuelClient = DisDev.module('FuelClient')
 local FuelPump = DisDev.module('FuelPump')
@@ -20,11 +24,16 @@ local CAP_BONES = { 'petroltank', 'petroltank_l', 'petroltank_r' }
 local CAP_FALLBACK = vec3(0.0, 0.25, 0.5) -- back left quarter (model dimensions) when the model has no cap bone
 local DISTANCE = 2.0
 local COUNTER_MS = 200
-local ICON_FILL, ICON_AMOUNT, ICON_CHARGE, ICON_POUR =
-    'fa-solid fa-gas-pump', 'fa-solid fa-sliders', 'fa-solid fa-charging-station', 'fa-solid fa-fill-drip'
+local ICON_FILL, ICON_AMOUNT, ICON_CHARGE, ICON_POUR, ICON_UNPLUG =
+    'fa-solid fa-gas-pump',
+    'fa-solid fa-sliders',
+    'fa-solid fa-charging-station',
+    'fa-solid fa-fill-drip',
+    'fa-solid fa-plug-circle-xmark'
 
 local capModels = {} ---@type table<integer, boolean> model -> has a cap bone
 local busy = false
+local filling = nil ---@type table? running plugged session { plan, vehicle, kwh, started }
 local names = {} ---@type string[]
 
 ---Has the model of this vehicle a filler cap bone? Kept per model.
@@ -141,6 +150,9 @@ local function refuel(vehicle, mode)
     if DisDev.C.engineOff and GetIsVehicleEngineRunning(vehicle) then
         return refuse('fuel_engine_on')
     end
+    if not FuelPump.reaches(vehicle) then
+        return refuse('fuel_hose_short') -- the hose would be stretched past its length
+    end
     local litres = nil
     if mode == 'amount' then
         local missing = math.floor(Rules.missing(FuelClient.level(vehicle), FuelClient.tank(vehicle)))
@@ -175,20 +187,79 @@ local function refuel(vehicle, mode)
         busy = false
         return refuse(plan, arg)
     end
+    busy = false
     if plan.free then
         Fw.notify(locale('fuel_free_service'), 'inform')
     elseif plan.partial then
         Fw.notify(locale('fuel_partial', Rules.litresText(plan.litres)), 'inform')
     end
     TaskTurnPedToFaceEntity(cache.ped, vehicle, 800)
-    local _, result = play(
-        plan,
-        K.ANIM.refuel,
-        locale(kwh and 'charge_progress' or 'fuel_progress'),
-        kwh and 'charge_counter' or 'fuel_counter'
-    )
-    busy = false
+    FuelPump.plugInto(vehicle)
+    Fw.notify(locale(kwh and 'charge_plugged' or 'fuel_plugged'), 'inform')
+    FuelRefuel.follow(plan, vehicle, kwh)
+end
+
+---While a plugged session runs: the litres climbing, shown only near the vehicle (text UI 5 times a second).
+---@param plan table { litres, price, seconds }
+---@param vehicle integer
+---@param kwh boolean
+function FuelRefuel.follow(plan, vehicle, kwh)
+    local session = { plan = plan, vehicle = vehicle, kwh = kwh, started = GetGameTimer() }
+    filling = session
+    CreateThread(function()
+        local shown = false
+        while filling == session do
+            local near = DoesEntityExist(vehicle)
+                and #(GetEntityCoords(cache.ped) - GetEntityCoords(vehicle)) <= K.PLUG_REACH
+            if near then
+                local ratio = math.min(1.0, (GetGameTimer() - session.started) / (plan.seconds * 1000))
+                local price = plan.price > 0 and Rules.moneyText(math.ceil(plan.price * ratio - 1e-9))
+                    or locale('fuel_free')
+                local line =
+                    locale(kwh and 'charge_counter' or 'fuel_counter', Rules.litresText(plan.litres * ratio), price)
+                lib.showTextUI(line, { position = 'bottom-center' })
+                shown = true
+            elseif shown then
+                lib.hideTextUI()
+                shown = false
+            end
+            Wait(near and COUNTER_MS or 1000)
+        end
+        if shown then
+            lib.hideTextUI()
+        end
+    end)
+end
+
+---The server ended the plugged session (served to the end, account empty, torn off): its result.
+---@param result table?
+---@param reason string? locale key
+function FuelRefuel.done(result, reason)
+    local kwh = filling and filling.kwh or (FuelPump.kind() == 'charger')
+    filling = nil
+    if reason and DisDev.isKey(reason) then
+        Fw.notify(locale(reason), 'inform')
+    end
     tellResult(result, kwh)
+end
+
+---« Débrancher » (on the filler cap of the vehicle the nozzle is in): the session ends, the nozzle back in the hand.
+local function unplug()
+    if busy then
+        return
+    end
+    busy = true
+    local ok, result = lib.callback.await(K.EVENT .. 'pump:unplug', false)
+    busy = false
+    if not ok then
+        return refuse(result)
+    end
+    local kwh = filling and filling.kwh or (FuelPump.kind() == 'charger')
+    filling = nil
+    FuelPump.unplugged()
+    if result then
+        tellResult(result, kwh)
+    end
 end
 
 ---« Verser le jerrican ».
@@ -251,8 +322,8 @@ local function capOptions(where, out)
             distance = DISTANCE,
             defaultKey = onF and 'F' or nil, -- DisDev fork: key suggested until the player picks one (« Montant » on F)
             canInteract = function(entity)
-                if not (FuelPump.holding() or FuelPump.holdingCan()) then
-                    return false -- nothing in hand: the cheapest test first
+                if not (FuelPump.pump() or FuelPump.holdingCan()) then
+                    return false -- nothing in hand nor plugged: the cheapest test first
                 end
                 if hasCapBone(entity) ~= (where == 'bone') then
                     return false
@@ -270,9 +341,14 @@ local function capOptions(where, out)
         end
         out[#out + 1] = option
     end
-    local function nozzle(entity, wantElectric)
-        return FuelPump.holding() and electric(entity) == wantElectric
+    -- what is held decides the options (nozzle: fill, cable: charge); the wrong vehicle gets a clear refusal from the
+    -- server (« utilise une borne de recharge » / « une pompe à essence »)
+    local function nozzle(_, wantElectric)
+        return FuelPump.holding() and FuelPump.kind() == (wantElectric and 'charger' or 'pump')
     end
+    add('fuel_unplug', locale('target_fuel_unplug'), ICON_UNPLUG, false, function(e)
+        return FuelPump.plugged() == e
+    end, unplug)
     add('fuel_fill', locale('target_fuel_fill'), ICON_FILL, false, function(e)
         return nozzle(e, false)
     end, function(e)
@@ -308,6 +384,7 @@ end
 function FuelRefuel.stop()
     TargetOptions.removeVehicle(names)
     names = {}
+    filling = nil
     if busy and lib.progressActive() then
         lib.cancelProgress()
     end

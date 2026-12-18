@@ -25,6 +25,7 @@ local TrunkActions = DisDev.module('TrunkActions')
 local Rate = DisDev.module('Rate')
 local Fw = DisDev.module('Fw')
 local Inv = DisDev.module('Inv')
+local PlateChange = DisDev.module('PlateChange')
 local K = DisDev.module('K')
 
 local LOCKED, UNLOCKED = 2, 1 -- eCarLock
@@ -221,9 +222,13 @@ end
 ---@param plate string judged plate
 ---@return { plate: string, model: integer, vid: string? }?
 function Keys.lockOf(entity, plate)
+    local text, model = GetVehicleNumberPlateText(entity), modelOf(entity)
     local owner = Fw.vehicleOwner(plate) -- may wait (SQL, cached)
-    if owner == nil then
-        return nil
+    if owner == nil or not DoesEntityExist(entity) then
+        return nil -- unknown, or the vehicle went away during the wait
+    end
+    if GetVehicleNumberPlateText(entity) ~= text or modelOf(entity) ~= model then
+        return nil -- the handle was given to another vehicle during the wait (server handles are reused)
     end
     local lock = { plate = plate, model = modelOf(entity) }
     if owner == false then
@@ -257,13 +262,46 @@ function Keys.slotsByPlate(source)
     end
     local byPlate = {}
     for _, slot in ipairs(slots) do
-        local p = slot.count == 1 and KeyRules.plate(slot.metadata.plate)
+        -- a key of a plate changed since (ChangePlate) carries the new plate from now on; too old = opens nothing
+        local void = Keys.follow(source, slot)
+        local p = not void and slot.count == 1 and KeyRules.plate(slot.metadata.plate)
         if p then
             byPlate[p] = byPlate[p] or {}
             byPlate[p][#byPlate[p] + 1] = slot
         end
     end
     return byPlate
+end
+
+---A key made before a plate change of its vehicle (ChangePlate, same model) gets the new plate in its metadata, written
+---by the server (the inventory first; the slot is only read as moved once written). Keys of a vehicle nobody owns
+---(vid) never follow.
+---@param source integer
+---@param slot table { slot, count, metadata }
+---@return boolean void true = a key of a vehicle that left its plate more than K.PLATE_MOVE_DAYS ago: opens nothing
+function Keys.follow(source, slot)
+    local meta = slot.metadata
+    if not PlateChange.any() or type(meta) ~= 'table' or meta.vid ~= nil or slot.count ~= 1 then
+        return false -- no plate change recorded: nothing to follow (the usual case, no work per key)
+    end
+    local plate, model = KeyRules.plate(meta.plate), KeyRules.model(meta.model)
+    if not plate or not model then
+        return false
+    end
+    local new, void = PlateChange.follow(plate, model, math.tointeger(tonumber(meta.issued)))
+    if void then
+        return true
+    end
+    if not new then
+        return false
+    end
+    local moved = Keys.metadata(new, model, nil)
+    moved.issued = meta.issued -- still a key made before any later change of this plate
+    if Inv.setMetadata(source, slot.slot, moved) then
+        slot.metadata = moved
+        Fw.log('info', 'key_followed_plate', { source = source, from = plate, to = new })
+    end
+    return false
 end
 
 ---Key slots of this player for this plate (any model). nil = inventory unreadable.
@@ -342,7 +380,7 @@ end
 ---A vehicle was created (entityCreated): its time and its first network owner (the client that created it).
 ---@param entity integer
 function Keys.onCreated(entity)
-    if GetEntityType(entity) ~= 2 then
+    if not DoesEntityExist(entity) or GetEntityType(entity) ~= 2 then
         return
     end
     local owner = NetworkGetFirstEntityOwner(entity)
@@ -415,6 +453,7 @@ function Keys.metadata(plate, model, vid)
         plate = plate,
         model = model,
         vid = vid,
+        issued = os.time(), -- a key made after a plate change never follows that change (ChangePlate)
         label = label,
         image = image,
         imageurl = url,
@@ -703,7 +742,7 @@ local function r3(source, entity, plate)
         return false
     end
     local saved = Fw.ownedModel(source, plate)
-    return saved ~= nil and saved == modelOf(entity)
+    return saved ~= nil and DoesEntityExist(entity) and saved == modelOf(entity)
 end
 
 ---A client asks for the key of a vehicle that just came out (alias of a key script, or the first driver). A refusal
@@ -777,6 +816,20 @@ function Keys.claimPlate(source, plate, origin)
 end
 
 ---------------------------------------------------------------- lock of the doors
+
+---ChangePlate: the lock memory of this vehicle carries its new plate.
+---@param entity integer
+---@param new string normalised
+function Keys.renote(entity, new)
+    local l = locked[entity]
+    if l then
+        l.plate = new
+    end
+    local t = temp[entity]
+    if t then
+        t.plate = new
+    end
+end
 
 ---@param entity integer
 ---@return boolean
@@ -903,11 +956,14 @@ local function nearestKeyed(source, ped, range, byPlate)
     end
     local here, bucket = GetEntityCoords(ped), GetPlayerRoutingBucket(source)
     local best, bestD2 = nil, range * range
+    local waited = false
     for _, vehicle in ipairs(allVehicles()) do
-        if GetEntityRoutingBucket(vehicle) == bucket then
+        -- Keys.lockOf may wait (SQL): a vehicle further in the list can be gone by then (checked only after a wait)
+        if (not waited or DoesEntityExist(vehicle)) and GetEntityRoutingBucket(vehicle) == bucket then
             local d2 = dist2(GetEntityCoords(vehicle), here)
             local p = d2 <= bestD2 and plateOf(vehicle)
             if p and byPlate[p] then
+                waited = true
                 local lock = Keys.lockOf(vehicle, p)
                 if lock and opens(byPlate[p], lock) then
                     best, bestD2 = vehicle, d2
@@ -927,6 +983,9 @@ end
 ---@return string? plate the plate judged when allowed
 ---@return string? err
 local function lockCandidate(source, ped, entity, via, byPlate)
+    if not DoesEntityExist(entity) then
+        return nil, 'key_none_near' -- gone during an earlier wait of this action
+    end
     if GetPlayerRoutingBucket(source) ~= GetEntityRoutingBucket(entity) then
         return nil, 'key_too_far'
     end
@@ -1036,6 +1095,9 @@ function Keys.useSlot(source, slot)
     if not item or item.name ~= DisDev.S.Keys.item or item.count ~= 1 then
         return
     end
+    if Keys.follow(source, item) then
+        return Fw.notify(source, locale('key_void'), 'error') -- its vehicle left this plate long ago
+    end
     local plate, model = KeyRules.plate(item.metadata.plate), KeyRules.model(item.metadata.model)
     if not plate or not model then
         return Fw.notify(source, locale('key_blank'), 'error')
@@ -1087,6 +1149,9 @@ function Keys.engine(source, netId)
     end
     if not system then
         return { allowed = true }
+    end
+    if not DoesEntityExist(entity) then
+        return { allowed = true } -- gone during the owner read
     end
     local judged = judgedPlate(entity)
     return { allowed = judged ~= nil and Keys.hasAccess(source, entity, judged, 'engine') }

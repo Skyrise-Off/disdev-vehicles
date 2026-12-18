@@ -300,11 +300,19 @@ body {
 }
 
 /* ------------------------------------------------------------------ beacon of a stolen vehicle (HUD) */
-/* corner of the screen above the minimap of the game (1.5rem from the left edge, like the radar) */
-.beacon {
+/* corner of the screen above the minimap of the game (1.5rem from the left edge, like the radar); the mileage chip
+   stacks above the beacon when both show */
+.hud-stack {
   position: fixed;
   left: 1.5rem;
   bottom: calc(24vh + 0.75rem);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
+  pointer-events: none;
+}
+.beacon {
   box-sizing: border-box;
   display: flex;
   align-items: center;
@@ -395,7 +403,30 @@ body {
   }
 }
 
+/* mileage: the value reads like a dashboard counter (figures of equal width) */
+.beacon-value {
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mileage {
+  animation: chip-in 180ms ease-out;
+}
+@keyframes chip-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .mileage {
+    animation: none;
+  }
   .card {
     animation: none;
   }

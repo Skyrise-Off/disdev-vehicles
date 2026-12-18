@@ -228,6 +228,10 @@ function Stubs.bagChanged(bagName, key, value)
         end
     end
 end
+function GetPlayerFromStateBagName(name)
+    local src = tonumber(name:match('^player:(%d+)$'))
+    return src and Stubs.players[src] and src or 0
+end
 function GetEntityFromStateBagName(name)
     local netId = tonumber(name:match('^entity:(%d+)$'))
     return netId and Stubs.vehicles[netId + 5000] and netId + 5000 or 0
@@ -326,6 +330,13 @@ function Stubs.events(name, to)
     end
     return out
 end
+Stubs.kvp = {}
+function GetResourceKvpString(key)
+    return Stubs.kvp[key]
+end
+function SetResourceKvp(key, value)
+    Stubs.kvp[key] = value
+end
 GlobalState = {}
 function GetPlayers()
     local out = {}
@@ -422,7 +433,7 @@ function GetEntityHeading(ent)
 end
 function GetVehiclePedIsIn(p)
     local t = ped(p)
-    return t and t.vehicle or 0
+    return t and t.vehicle and Stubs.vehicles[t.vehicle] and t.vehicle or 0 -- a deleted vehicle: on foot
 end
 function GetPedInVehicleSeat(ent, seat)
     local v = Stubs.vehicles[ent]
@@ -469,6 +480,14 @@ function NetworkGetNetworkIdFromEntity(ent)
     local v = Stubs.vehicles[ent]
     return v and v.netId or 0
 end
+Stubs.plateSyncMs = 0 -- SetVehicleNumberPlateText reaches the server state after this (the owner client applies it)
+function SetVehicleNumberPlateText(ent, text)
+    SetTimeout(Stubs.plateSyncMs, function()
+        if Stubs.vehicles[ent] then
+            Stubs.vehicles[ent].plate = text
+        end
+    end)
+end
 function GetAllVehicles()
     local out = {}
     for entity in pairs(Stubs.vehicles) do
@@ -506,6 +525,54 @@ function Player(src)
     return bagOf(Stubs.players[tonumber(src)].state, 'player:' .. src)
 end
 
+---------------------------------------------------------------- cruise control, indicators, takeover
+
+Stubs.lights = {} -- [vehicle] = bits of the indicators (1 left, 2 right) set by SetVehicleIndicatorLights
+function SetVehicleIndicatorLights(ent, turnSignal, on)
+    local bit = turnSignal == 1 and 1 or 2 -- turnSignal 1 = left (bit 1), 0 = right (bit 2): checked in game 18/12
+    local cur = Stubs.lights[ent] or 0
+    Stubs.lights[ent] = on and (cur | bit) or (cur & ~bit)
+end
+function GetVehicleIndicatorLights(ent)
+    return Stubs.lights[ent] or 0
+end
+Stubs.maxSpeed = {} -- [vehicle] = m/s
+function SetEntityMaxSpeed(ent, speed)
+    Stubs.maxSpeed[ent] = speed
+end
+Stubs.steering = 0.0
+function GetVehicleSteeringAngle()
+    return Stubs.steering
+end
+Stubs.nuiFocused = false
+function IsNuiFocused()
+    return Stubs.nuiFocused
+end
+Stubs.controls = {} -- [control] = true while pressed
+function IsControlPressed(_, control)
+    return Stubs.controls[control] == true
+end
+function IsPedAPlayer(p)
+    return p >= 1000 and p < 5000
+end
+Stubs.resourceCalls = {} -- { 'stop' | 'start', name }
+Stubs.unstoppable = {} -- [name] = true: StopResource does nothing
+function StopResource(name)
+    table.insert(Stubs.resourceCalls, { 'stop', name })
+    if Stubs.unstoppable[name] then
+        return false
+    end
+    Stubs.started[name] = nil
+    Stubs.stateOf[name] = 'stopped'
+    return true
+end
+function StartResource(name)
+    table.insert(Stubs.resourceCalls, { 'start', name })
+    Stubs.stateOf[name] = nil
+    Stubs.started[name] = true
+    return true
+end
+
 ---------------------------------------------------------------- ox_lib
 
 Stubs.missing = {}
@@ -539,6 +606,16 @@ lib = {
         end,
     }),
     onCache = function() end,
+    getNearbyPlayers = function(coords, maxDistance)
+        local out = {}
+        for src, pl in pairs(Stubs.players) do
+            local at = vector3(pl.x, pl.y, pl.z)
+            if #(at - coords) <= (maxDistance or 2.0) then
+                out[#out + 1] = { id = src, ped = 1000 + src, coords = at }
+            end
+        end
+        return out
+    end,
     notify = function(data)
         Stubs.notified[#Stubs.notified + 1] = { text = data.description, kind = data.type }
     end,
@@ -562,6 +639,7 @@ lib = {
     end,
 }
 cache = { ped = 1001, playerId = 1, serverId = 1, resource = 'disdev_vehicles' }
+LocalPlayer = { state = {} } -- state bags of this client (a test may replace it)
 
 ---Calls a registered server callback as ox_lib would (source first).
 ---@param name string short name ('trunk:enter', 'fuel:start'…)
@@ -608,7 +686,7 @@ function Stubs.keyCount(src)
     end
     return n
 end
-Stubs.targets = { vehicle = {}, model = {} }
+Stubs.targets = { vehicle = {}, model = {}, localEntity = {} }
 Stubs.exported = {}
 Stubs.coreSettings = nil
 
@@ -689,6 +767,16 @@ local exportsTable = {
         end,
         AddOfflineMoney = function(_, identifier, account, amount, reason)
             table.insert(Stubs.money, { kind = 'offline', identifier = identifier, account = account, amount = amount })
+            if Stubs.offlineAnswer then
+                return Stubs.offlineAnswer()
+            end
+            return true, 0
+        end,
+        RemoveOfflineMoney = function(_, identifier, account, amount)
+            table.insert(
+                Stubs.money,
+                { kind = 'offline_remove', identifier = identifier, account = account, amount = amount }
+            )
             if Stubs.offlineAnswer then
                 return Stubs.offlineAnswer()
             end
@@ -812,7 +900,15 @@ local exportsTable = {
         RegisterStash = function(_, id, label, slots, weight, owner, groups, coords)
             Stubs.stashes[id] = { label = label, slots = slots, weight = weight, groups = groups, coords = coords }
         end,
-        GetInventory = function(_, id)
+        GetInventory = function(_, ref)
+            -- like ox_inventory 2.48: a string id starting with « trunk » / « glove » is read as the trunk of a vehicle
+            -- with that plate (none: nil); { id =, type = 'stash' } loads the registered stash
+            local id = type(ref) == 'table' and ref.id or ref
+            if type(ref) ~= 'table' or ref.type ~= 'stash' then
+                if type(id) == 'string' and (id:find('^trunk') or id:find('^glove')) then
+                    return nil
+                end
+            end
             local st = Stubs.stashes[id]
             if Stubs.foreignStash == id then
                 return { id = id, groups = { police = 0 } } -- another resource owns an inventory of that id
@@ -873,6 +969,16 @@ local exportsTable = {
         end,
         removeModel = function()
             Stubs.targets.model = {}
+        end,
+        addLocalEntity = function(_, entities, options)
+            for _, entity in ipairs(type(entities) == 'table' and entities or { entities }) do
+                Stubs.targets.localEntity[entity] = options
+            end
+        end,
+        removeLocalEntity = function(_, entities)
+            for _, entity in ipairs(type(entities) == 'table' and entities or { entities }) do
+                Stubs.targets.localEntity[entity] = nil
+            end
         end,
     },
 }
@@ -936,6 +1042,10 @@ function Stubs.load(side, replace)
                         'config/fuel.lua',
                         'config/stations.lua',
                         'config/theft.lua',
+                        'config/mileage.lua',
+                        'config/seatbelt.lua',
+                        'config/cruise.lua',
+                        'config/indicators.lua',
                     }) do
                         files[#files + 1] = f
                     end
@@ -971,6 +1081,34 @@ function Stubs.startServer(withCore, replace)
     Stubs.emit('onResourceStart', nil, 'disdev_vehicles')
     Stubs.advance(500)
     return ns
+end
+
+---Strict entities (like FXServer): a native on a vehicle handle that no longer exists raises « invalid entity ».
+---Vehicle handles are netId + 5000 in this harness; peds (1000 + source) are left alone.
+Stubs.strictEntities = false
+for _, name in ipairs({
+    'GetEntityCoords',
+    'GetEntityRoutingBucket',
+    'GetEntityModel',
+    'GetEntityType',
+    'GetEntityAttachedTo',
+    'GetEntityPopulationType',
+    'GetVehicleType',
+    'GetVehicleNumberPlateText',
+    'GetVehicleDoorLockStatus',
+    'GetPedInVehicleSeat',
+    'NetworkGetFirstEntityOwner',
+    'SetVehicleDoorsLocked',
+}) do
+    local real = _G[name]
+    if real then
+        _G[name] = function(ent, ...)
+            if Stubs.strictEntities and math.type(ent) == 'integer' and ent >= 5000 and not Stubs.vehicles[ent] then
+                error(('Tried to access invalid entity: %d (%s)'):format(ent, name), 2)
+            end
+            return real(ent, ...)
+        end
+    end
 end
 
 return Stubs

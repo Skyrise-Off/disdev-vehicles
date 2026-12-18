@@ -1,0 +1,20 @@
+EV charging station models of DisDev Vehicles
+==============================================
+
+Files:   stream/disdev_ev_charger.ydr, stream/disdev_ev_charger_empty.ydr, stream/disdev_ev_connector.ydr,
+         stream/disdev_ev_props.ytyp
+
+Based on "Simple Low Poly EV Charging Station" by BarrySArt
+  https://sketchfab.com/3d-models/simple-low-poly-ev-charging-station-e3447d40fc3646898768a1c1ccd79956
+  Author: BarrySArt (https://sketchfab.com/BarrySArt)
+  Licence: Creative Commons Attribution 4.0 International (CC BY 4.0)
+  https://creativecommons.org/licenses/by/4.0/
+
+Modified by DisDev Studio (18/12/2026): converted for GTA V / FiveM with Sollumz, scaled to real size (1.70 m),
+origin on the ground, colours replaced by a small embedded palette texture with GTA shaders, collision box added,
+the plug split into its own model (disdev_ev_connector, origin on its handle) and a second charger without plug
+nor cable (disdev_ev_charger_empty, shown while the plug is in a hand).
+
+The original author does not endorse DisDev Studio or this resource. These model files stay under CC BY 4.0
+(the rest of DisDev Vehicles is under the MIT licence, see LICENSE): you may copy, modify and share them,
+including commercially, as long as you keep this credit.

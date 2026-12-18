@@ -1,5 +1,6 @@
--- DisDev Vehicles (disdev_vehicles) - DisDev Studio, MIT License
+-- disdev_vehicles - DisDev Studio
 -- Support, updates and other scripts: https://discord.gg/DrSNm7w7tP
+-- Licensed product sold on Tebex. Redistribution, resale or leaking is prohibited.
 
 -- Marks written on vehicles by the server of another resource (state bags, strict mode), kept here by network id so the
 -- canInteract functions of ox_target never read a state bag (they run every frame while targeting):

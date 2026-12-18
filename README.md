@@ -1,10 +1,10 @@
 <div align="center">
 
-<img src=".github/assets/cover.webp" alt="DisDev Vehicles: keys, locks, trunks and fuel for FiveM" width="100%">
+<img src=".github/assets/cover.webp" alt="DisDev Vehicles: keys, locks, trunks, fuel and driving aids for FiveM" width="100%">
 
 # DisDev Vehicles
 
-**Keys, locks, doors, seats, trunks, theft and fuel for FiveM: everything a player does around a vehicle, in one free resource.**
+**Keys, locks, doors, seats, trunks, theft, fuel, mileage, seatbelt, cruise control and indicators for FiveM: everything a player does with a vehicle, in one free resource.**
 
 [![Release](https://img.shields.io/github/v/release/Skyrise-Off/disdev-vehicles?style=for-the-badge&color=7C3AED&label=release)](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest)
 [![License](https://img.shields.io/badge/license-MIT-7C3AED?style=for-the-badge)](LICENSE)
@@ -19,9 +19,11 @@
 
 ## Status
 
-Version 1.0.0. Tested in game on **ESX Legacy** with ox_inventory and [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). The bridge for **QBCore** and **Qbox**, the original ox_target and qb-inventory are covered by the offline tests (`node tools/test.mjs`) and by the studio's security reviews, **not by a game session yet**: please report what you see. The resource monitor figures are not measured yet (the code is built to do nothing at rest: no loop on foot).
+Version 1.1.0. Tested in game on **ESX Legacy** with ox_inventory and [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). The bridge for **QBCore** and **Qbox**, the original ox_target and qb-inventory are covered by the offline tests (`node tools/test.mjs`) and by the studio's security reviews, **not by a game session yet**: please report what you see. The resource monitor figures are not measured yet (the code is built to do nothing at rest: no loop on foot).
 
-> **Languages.** The player texts ship in 14 languages (`locales/`): fr, en, de, es, pt-br, nl, pl, tr, it, cs, sv, da, ro, hu. The language follows ox_lib: set it with `setr ox:locale "de"` in your `server.cfg` (default `en`). The translations beyond French and English are machine-assisted and not yet proofread by native speakers: corrections are welcome.
+> **Languages.** The player texts ship in 14 languages (`locales/`): fr, en, de, es, pt-br, nl, pl, tr, it, cs, sv, da, ro, hu. The language follows ox_lib: set it with `setr ox:locale "de"` in your `server.cfg` (default `en`). The translations beyond French and English are machine-assisted and not yet proofread by native speakers: corrections are welcome. The texts added in 1.1.0 (electric charging, mileage, seatbelt, cruise control, indicators) exist in French and English; the other languages show them in English until they are translated.
+>
+> **Feel of the driving aids.** The handling settings of the cruise control, the seatbelt ejection and the nozzle in hand were tuned on one test server and will be refined in the next versions: every value is in `config/` or in `/disdev`.
 
 ## What it does
 
@@ -32,7 +34,13 @@ Short labels on the part of the vehicle the player aims at, with ox_target: "Ope
 - **Doors, bonnet, trunk**: each one opens and closes from its own spot; the rear doors of vans open together. They replace the generic door options of ox_target.
 - **Pick your seat**: one "Get in" per free seat, at the place where you get in for that seat. No more sliding to the driver seat.
 - **Trunk**: open, close, storage (ox_inventory trunk, only with the lid open), lock with the key, and hide inside (black screen, centred "[F] GET OUT" prompt; thrown out when the car is wrecked, sinks or disappears). A table of about a hundred models says where the trunk and the engine really are (front trunk, rear engine, no trunk, too small).
-- **Fuel**: consumption tuned on how long a full tank lasts, heavier vehicles use more, a damaged tank leaks, 32 stations of the map with blips, nozzle and hose at the pump, paid per litre, electric charging, jerrycan.
+- **Fuel**: consumption tuned on how long a full tank lasts, heavier vehicles use more, a damaged tank leaks, 32 stations of the map with blips, jerrycan. At the pump the card goes in, the nozzle plugs into the vehicle, litres climb while you wait where you like, and you pay what was really poured; driving off plugged in tears the hose off (damage, pump out of service for a few minutes).
+- **Electric vehicles** charge only at a charging station (the game has none: the script places 14, more in `/disdev`, with a free low-poly model credited in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)), cable and price per kWh; petrol vehicles only at a pump.
+- **Mileage**: owned vehicles have a counter, counted by the server (nobody can lower it), shown for a few seconds when you take the wheel (km or miles, as in each player's game settings) and readable by garages through exports. The mileage esx_hud had saved is taken once at the first start.
+- **Seatbelt**: key **B** in a car, every seat, checked by the server and unfastened when you get out. Without it, a violent crash throws you through the windscreen; belted, you cannot get out before unfastening (setting). Other scripts and HUDs read `IsSeatbeltOn`.
+- **Cruise control**: **Caps Lock** holds the current speed by itself, with no pedal; accelerate to overtake and the car comes back to the speed set. Off with the brake, the handbrake, a crash, leaving the road or the key again.
+- **Indicators**: **left / right arrows** for the turn signals, **up arrow** for the hazard lights, seen blinking by everyone; a turn signal stops by itself once the turn is taken.
+- **Plate change**: a garage or plate shop calls `ChangePlate` and the keys, the trunk contents, the locks and the mileage follow the new plate.
 - **Server authority**: distance, instance, speed, lock, money and every price are checked and computed by the server. The client is never trusted.
 - **Plays well with your scripts**: it provides the exports of LegacyFuel and `state.fuel` like ox_fuel; if another fuel script runs, our fuel part switches itself off and relays to it; if another key script runs (qb-vehiclekeys, qbx_vehiclekeys, wasabi_carlock...), our keys switch themselves off.
 
@@ -41,7 +49,7 @@ Short labels on the part of the vehicle the player aims at, with ox_target: "Ope
 
 Takes two minutes.
 
-1. Download **`disdev_vehicles-1.0.0.zip`** from the [latest release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (not "Source code") and put the `disdev_vehicles` folder in your `resources/`.
+1. Download **`disdev_vehicles-1.1.0.zip`** from the [latest release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (not "Source code") and put the `disdev_vehicles` folder in your `resources/`.
 2. Add `ensure disdev_vehicles` to `server.cfg`, anywhere: ox_lib and ox_target are started before it by the server, and your framework, inventory and other scripts are followed while the server runs.
 
 That's it. The vehicle key and the key cloner install themselves (with or without `disdev_core`); on ESX + ox_inventory the console asks you once to restart the server twice on the very first start (ox_inventory reads new items only at its start). The pictures are read from this resource: nothing to copy.
@@ -66,7 +74,7 @@ Needs `ox_lib`, `ox_target` and OneSync. Optional: `oxmysql` (vehicle owner with
 
 Everything works at the first `ensure`. Three layers, the last one wins:
 
-1. the commented files [`config.lua`](disdev_vehicles/config.lua) and [`config/*.lua`](disdev_vehicles/config) (keys, theft, doors, trunk, fuel, stations);
+1. the commented files [`config.lua`](disdev_vehicles/config.lua) and [`config/*.lua`](disdev_vehicles/config) (keys, theft, doors, trunk, fuel, stations, mileage, seatbelt, cruise control, indicators);
 2. convars in `server.cfg`: `setr disdev_vehicles:<Section>.<key> <value>`, for example `setr disdev_vehicles:Fuel.tankMinutes 90`;
 3. if the optional resource `disdev_core` (the DisDev Admin Center, sold separately) runs: the `/disdev` > Vehicles page, applied live.
 
@@ -74,7 +82,7 @@ A missing or wrong value falls back to its factory value.
 
 ## Use it in your scripts
 
-Exports, states, events and hooks are listed in [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md): fuel (`GetFuel`, `SetFuel`, the same names as LegacyFuel and the aliases of the usual fuel scripts), keys (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), engine (`CanStartEngine`, `ToggleEngine`: our engine rule, for a HUD), trunk (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`), and the hooks of `server/editable.lua` and `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). The key item pictures are listed in [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
+Exports, states, events and hooks are listed in [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md): fuel (`GetFuel`, `SetFuel`, the same names as LegacyFuel and the aliases of the usual fuel scripts), keys (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), engine (`CanStartEngine`, `ToggleEngine`: our engine rule, for a HUD), seatbelt (`IsSeatbeltOn`), cruise control and indicators (`GetCruiseSpeed`, `GetIndicators`), mileage (`GetMileage`, `SetMileage`, `ProveVehicle`), plate change (`ChangePlate`), trunk (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`), and the hooks of `server/editable.lua` and `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). The key item pictures are listed in [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
 
 ```lua
 -- server: give the key of a vehicle your script just created

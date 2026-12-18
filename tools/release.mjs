@@ -38,6 +38,7 @@ const SHIPPED = [
   'shared',
   'locales',
   'install',
+  'stream',
   'docs',
   'web/build',
 ];

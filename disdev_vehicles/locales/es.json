@@ -93,8 +93,6 @@
   "fuel_free_service": "Repostaje de servicio: gratis.",
   "fuel_free": "gratis",
   "fuel_nothing": "No se ha cobrado nada.",
-  "fuel_progress": "Repostando",
-  "charge_progress": "Recargando",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L vertidos",

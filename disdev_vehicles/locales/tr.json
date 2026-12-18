@@ -93,8 +93,6 @@
   "fuel_free_service": "Görev yakıtı: ücretsiz.",
   "fuel_free": "ücretsiz",
   "fuel_nothing": "Hiçbir şey çekilmedi.",
-  "fuel_progress": "Yakıt alınıyor",
-  "charge_progress": "Şarj ediliyor",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L boşaltıldı",

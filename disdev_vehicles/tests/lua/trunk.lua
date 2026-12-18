@@ -342,7 +342,8 @@ check(
 )
 Stubs.players[1].x, Stubs.players[1].y = 0.0, -2.0
 Stubs.advance(K.LOOP_MS + 500)
-check('the watch stops when nobody is inside', Stubs.liveThreads() == 1) -- only the rate sweep of server/main.lua
+-- left: the rate sweep of server/main.lua and the mileage samples (server/mileage.lua)
+check('the watch stops when nobody is inside', Stubs.liveThreads() == 2, Stubs.liveThreads())
 
 -- not attached after the entry = place freed -----------------------------------------------------------------------
 reset()

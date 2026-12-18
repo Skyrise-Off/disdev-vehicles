@@ -10,9 +10,12 @@ local Center = DisDev.module('Center')
 local ServerSettings = DisDev.module('ServerSettings')
 local Settings = DisDev.module('Settings')
 local TrunkPanel = DisDev.module('TrunkPanel')
+local MileagePanel = DisDev.module('MileagePanel')
+local Mileage = DisDev.module('Mileage')
 local TargetDefaults = DisDev.module('TargetDefaults')
 local Fw = DisDev.module('Fw')
 local KeyRules = DisDev.module('KeyRules')
+local ServerTakeover = DisDev.module('ServerTakeover')
 local K = DisDev.module('K')
 
 local CORE = 'disdev_core'
@@ -69,6 +72,11 @@ local function sections()
         { id = 'fuel', icon = 'lightning', order = 30, label = T('cfg_s_fuel') },
         { id = 'price', icon = 'banknote', order = 40, label = T('cfg_s_price') },
         { id = 'stations', icon = 'map-pin', order = 50, label = T('cfg_s_stations') },
+        { id = 'mileage', icon = 'activity', order = 60, label = T('cfg_s_mileage') },
+        { id = 'mileage_fix', icon = 'wrench', order = 65, label = T('cfg_s_mileage_fix'), panel = 'mileage_fix' },
+        { id = 'seatbelt', icon = 'shield-check', order = 70, label = T('cfg_s_seatbelt') },
+        { id = 'cruise', icon = 'navigation', order = 75, label = T('cfg_s_cruise') },
+        { id = 'indicators', icon = 'arrows-left-right', order = 80, label = T('cfg_s_indicators') },
     }
 end
 
@@ -88,6 +96,11 @@ local function fields()
     local fuelOn = { path = 'Fuel.enabled', equals = true }
     local keysOn = { path = 'Keys.enabled', equals = true }
     local theftOn = { path = 'Theft.enabled', equals = true }
+    local mileageOn = { path = 'Mileage.enabled', equals = true }
+    local beltOn = { path = 'Seatbelt.enabled', equals = true }
+    local ejectOn = { path = 'Seatbelt.eject', equals = true }
+    local cruiseOn = { path = 'Cruise.enabled', equals = true }
+    local indicatorsOn = { path = 'Indicators.enabled', equals = true }
     local families = opts('cfg_o_key_family_', KeyRules.FAMILIES)
     return {
         field('keys_enabled', 'keys', 'Keys.enabled', 'boolean'),
@@ -120,6 +133,11 @@ local function fields()
             maxItems = 200,
             item = { type = 'string', format = 'item', maxLength = 64 },
             visibleIf = keysOn,
+        }),
+        field('keys_plate_callers', 'keys', 'Keys.plateCallers', 'list', {
+            item = { type = 'string', format = 'resource', maxLength = 32 },
+            unique = true,
+            maxItems = 20,
         }),
 
         field('theft_enabled', 'theft', 'Theft.enabled', 'boolean'),
@@ -289,6 +307,15 @@ local function fields()
             'integer',
             { min = 10, max = 90, unit = 's', visibleIf = fuelOn }
         ),
+        field('fuel_tear_body', 'fuel', 'Fuel.tearBody', 'integer', { min = 0, max = 1000, visibleIf = fuelOn }),
+        field('fuel_tear_engine', 'fuel', 'Fuel.tearEngine', 'integer', { min = 0, max = 1000, visibleIf = fuelOn }),
+        field(
+            'fuel_tear_out_minutes',
+            'fuel',
+            'Fuel.tearOutMinutes',
+            'integer',
+            { min = 0, max = 30, unit = 'min', visibleIf = fuelOn }
+        ),
         field('fuel_tanks', 'fuel', 'Fuel.tanks', 'map', {
             keyFormat = 'model',
             maxItems = 200,
@@ -332,6 +359,85 @@ local function fields()
             'list',
             { item = { type = 'model' }, unique = true, maxItems = 30 }
         ),
+        field('stations_chargers', 'stations', 'Stations.chargers', 'list', {
+            item = { type = 'position', placement = { kind = 'point' } },
+            maxItems = K.MAX_CHARGERS,
+        }),
+        field(
+            'stations_charger_models',
+            'stations',
+            'Stations.extraChargers',
+            'list',
+            { item = { type = 'model' }, unique = true, maxItems = 30 }
+        ),
+        field('mileage_enabled', 'mileage', 'Mileage.enabled', 'boolean'),
+        field('mileage_source', 'mileage', 'Mileage.source', 'enum', {
+            options = opts('cfg_o_mileage_source_', { 'disdev', 'other' }),
+            visibleIf = mileageOn,
+        }),
+        field('mileage_unit', 'mileage', 'Mileage.unit', 'enum', {
+            options = opts('cfg_o_mileage_unit_', { 'auto', 'km', 'mi' }),
+            visibleIf = mileageOn,
+        }),
+        field('mileage_show', 'mileage', 'Mileage.showOnEnter', 'boolean', { visibleIf = mileageOn }),
+        field('belt_enabled', 'seatbelt', 'Seatbelt.enabled', 'boolean'),
+        field('belt_key', 'seatbelt', 'Seatbelt.key', 'string', { maxLength = 16, visibleIf = beltOn }),
+        field('belt_block_exit', 'seatbelt', 'Seatbelt.blockExit', 'boolean', { visibleIf = beltOn }),
+        field('belt_volume', 'seatbelt', 'Seatbelt.volume', 'integer', {
+            min = 0,
+            max = 100,
+            unit = '%',
+            visibleIf = beltOn,
+        }),
+        field('belt_eject', 'seatbelt', 'Seatbelt.eject', 'boolean', { visibleIf = beltOn }),
+        field('belt_eject_speed', 'seatbelt', 'Seatbelt.ejectSpeed', 'integer', {
+            min = 30,
+            max = 200,
+            visibleIf = ejectOn,
+        }),
+        field('belt_eject_drop', 'seatbelt', 'Seatbelt.ejectDrop', 'integer', {
+            min = 20,
+            max = 90,
+            unit = '%',
+            visibleIf = ejectOn,
+        }),
+        field('belt_eject_damage', 'seatbelt', 'Seatbelt.ejectDamage', 'integer', {
+            min = 0,
+            max = 100,
+            visibleIf = ejectOn,
+        }),
+        field('cruise_enabled', 'cruise', 'Cruise.enabled', 'boolean'),
+        field('cruise_key', 'cruise', 'Cruise.key', 'string', { maxLength = 16, visibleIf = cruiseOn }),
+        field('cruise_min_speed', 'cruise', 'Cruise.minSpeed', 'integer', {
+            min = 10,
+            max = 120,
+            visibleIf = cruiseOn,
+        }),
+        field('cruise_step', 'cruise', 'Cruise.step', 'integer', { min = 1, max = 20, visibleIf = cruiseOn }),
+        field('ind_enabled', 'indicators', 'Indicators.enabled', 'boolean'),
+        field('ind_auto_cancel', 'indicators', 'Indicators.autoCancel', 'boolean', { visibleIf = indicatorsOn }),
+        field(
+            'ind_key_left',
+            'indicators',
+            'Indicators.keyLeft',
+            'string',
+            { maxLength = 16, visibleIf = indicatorsOn }
+        ),
+        field(
+            'ind_key_right',
+            'indicators',
+            'Indicators.keyRight',
+            'string',
+            { maxLength = 16, visibleIf = indicatorsOn }
+        ),
+        field(
+            'ind_key_hazard',
+            'indicators',
+            'Indicators.keyHazard',
+            'string',
+            { maxLength = 16, visibleIf = indicatorsOn }
+        ),
+
         field(
             'electric_models',
             'stations',
@@ -370,6 +476,16 @@ local function statusPanel()
             elseif ServerSettings.runtime('keysActive') and DisDev.S.Keys.duplicate and Center.esxGarageKeysOff() then
                 blocks[#blocks + 1] = { type = 'text', text = locale('cfg_keys_esx_garage') }
             end
+            for _, name in ipairs(ServerTakeover.stopped()) do
+                blocks[#blocks + 1] = { type = 'text', text = locale('cfg_takeover_stopped', name) }
+            end
+            for _, name in ipairs(ServerTakeover.failed()) do
+                blocks[#blocks + 1] = { type = 'text', text = locale('cfg_takeover_failed', name, name) }
+            end
+            local mileage = Center.mileageLine()
+            if mileage then
+                blocks[#blocks + 1] = { type = 'text', text = mileage }
+            end
             if TargetDefaults.live() then
                 blocks[#blocks + 1] = { type = 'text', text = locale('cfg_defaults_live') }
             end
@@ -379,6 +495,29 @@ local function statusPanel()
             return { blocks = blocks }
         end,
     }
+end
+
+---Line of the mileage on the status card (nil = nothing to say: counter off by the settings).
+---@return string?
+function Center.mileageLine()
+    if not DisDev.S.Mileage.enabled then
+        return nil
+    end
+    local st = Mileage.status()
+    if st.relay then
+        return locale('cfg_mileage_handled_by', st.other) .. ' ' .. locale('cfg_mileage_relay_warning', st.other)
+    end
+    if st.db ~= true then
+        return st.db == false and locale('cfg_mileage_no_db') or nil
+    end
+    local line = locale('cfg_mileage_count', MileagePanel.group(st.count or 0))
+    if (st.imported or 0) > 0 then
+        line = line .. ' ' .. locale('cfg_mileage_imported', MileagePanel.group(st.imported))
+    end
+    if st.other then
+        line = line .. ' ' .. locale('cfg_mileage_hide_other', st.other) -- two counters on screen otherwise
+    end
+    return line
 end
 
 ---esx_garage is there with its « Donner les clés » button hidden (Config.Settings.vehicleKeys = false): help text.
@@ -408,7 +547,7 @@ function Center.definition()
         version = VERSION,
         schema = { version = 1, sections = secs, fields = fields() },
         factory = factory(),
-        panels = { statusPanel(), TrunkPanel.definition() },
+        panels = { statusPanel(), TrunkPanel.definition(), MileagePanel.definition() },
         restart = 'never',
     }
 end

@@ -2,7 +2,7 @@
 <!-- DisDev Vehicles (disdev_vehicles) - DisDev Studio, MIT License - https://discord.gg/DrSNm7w7tP -->
 <!-- Centred prompt inside a trunk (black screen), same look as the prompt of the DisDev ox_target fork; lock game of the
      lock pick and progress ring of the key cloner (break in, client/theft_screen.lua); beacon of a stolen vehicle on the
-     HUD (client/beacon.lua, our own icon). -->
+     HUD (client/beacon.lua, our own icon); mileage chip above it (client/mileage.lua, our own icon). -->
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
@@ -38,18 +38,33 @@
       <p id="progress-label" class="progress-label"></p>
       <p class="keyline"><kbd class="kbd">X</kbd><span id="progress-quit"></span></p>
     </section>
-    <div id="beacon" class="beacon" hidden>
-      <span class="beacon-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24">
-          <circle cx="12" cy="12" r="2.25" />
-          <path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8" />
-          <path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
-        </svg>
-      </span>
-      <span class="beacon-text">
-        <span id="beacon-title" class="beacon-title"></span>
-        <span id="beacon-sub" class="beacon-sub"></span>
-      </span>
+    <div class="hud-stack">
+      <div id="mileage" class="beacon mileage" hidden>
+        <span class="beacon-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M4.2 16.5a8.5 8.5 0 1 1 15.6 0" />
+            <path d="M12 13.2l3.6-3.6" />
+            <circle cx="12" cy="13.6" r="1.6" />
+          </svg>
+        </span>
+        <span class="beacon-text">
+          <span id="mileage-title" class="beacon-title"></span>
+          <span id="mileage-sub" class="beacon-value"></span>
+        </span>
+      </div>
+      <div id="beacon" class="beacon" hidden>
+        <span class="beacon-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="2.25" />
+            <path d="M8.1 8.1a5.5 5.5 0 0 0 0 7.8M15.9 8.1a5.5 5.5 0 0 1 0 7.8" />
+            <path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
+          </svg>
+        </span>
+        <span class="beacon-text">
+          <span id="beacon-title" class="beacon-title"></span>
+          <span id="beacon-sub" class="beacon-sub"></span>
+        </span>
+      </div>
     </div>
     <script src="main.js"></script>
   </body>

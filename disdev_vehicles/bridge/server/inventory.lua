@@ -16,6 +16,7 @@
 -- | keysSupported()                           | boolean: items with metadata (vehicle keys) can be read    | false     |
 -- | itemSlots(source, item)                   | { { slot, count, metadata } } of this item (may be empty)  | nil (unreadable) |
 -- | slotItem(source, slot)                    | { name, count, metadata } of this slot                     | nil       |
+-- | setMetadata(source, slot, metadata)       | boolean: metadata of this slot replaced (server only)      | false     |
 -- | canCarry(source, item)                    | boolean (one more of this item)                            | false     |
 -- | giveItem(source, item, metadata)          | 'given' | 'not_given' | 'uncertain', code ('no_room', 'unknown_item') | 'not_given' |
 -- | removeSlot(source, item, slot)            | boolean: one item removed from this exact slot             | false     |
@@ -25,12 +26,14 @@
 -- | closeFor(source)                          | — closes his inventory screen                              | —         |
 -- | newVehicleStashId()                       | session-unique id of a vehicle stash (registered when opened) | —      |
 -- | isTempStash(id) / removeStash(id)         | boolean: one of our session stashes / — empties and removes it | false / — |
+-- | moveStash(fromId, toId, label, slots, weight) | true moved; false + code ('not_ours', 'not_empty', 'refused', 'stuck') | nil (nothing added) |
 -- | forgetStash(id)                           | — drops an id that is not ours (never cleared)             | —         |
 -- | itemState(name)                           | 'ready' | 'restart' | 'missing' (our items, without disdev_core) | nil (unknown) |
 -- | setItemImages(map)                        | boolean: picture of each created item of the list (createItem hook) | false |
+-- | plateMoveSupported()                      | boolean: keys and storage can follow a plate change (ox_inventory, none) | false |
 -- | registerUsable(item, fn)                  | boolean: fn(source, slot) when a player uses the item      | false     |
 -- | imageUrl(name)                            | nui:// address of install/images/<name>.png we ship        | nil       |
--- Keys on qb-inventory: not supported yet (porting phase, the key rules): every function answers « unreadable »,
+-- Keys on qb-inventory: not supported yet (porting phase): every function answers « unreadable »,
 -- so no key is ever given nor accepted there (fail closed) and the owner rule of the trunk stays.
 -- Level of a jerrican: ox_inventory lets the client rewrite its ammo (= its level), so the real level is also kept in a
 -- metadata key written by the server only (K.CAN_META); the level read is the smaller of the two (absent key = 100,
@@ -373,6 +376,21 @@ function Inv.slotItem(source, slot)
     return ok and plainSlot(value) or nil
 end
 
+---Replaces the metadata of one slot of the player (a key that follows a plate change). Written by the server only.
+---@param source integer
+---@param slot any
+---@param metadata table
+---@return boolean
+function Inv.setMetadata(source, slot, metadata)
+    local n = math.tointeger(slot)
+    if not Inv.keysSupported() or not n or type(metadata) ~= 'table' then
+        return false
+    end
+    return pcall(function()
+        exports.ox_inventory:SetMetadata(source, n, metadata)
+    end) == true
+end
+
 ---@param source integer
 ---@param item string
 ---@return boolean
@@ -473,6 +491,15 @@ function Inv.removeOne(source, item)
     return ok and removed == true
 end
 
+---The registered stash of this id, loaded by ox_inventory. Always with type = 'stash': a plain string id that starts
+---with « trunk » (ours: trunkx_<plate>) is read by ox_inventory as the trunk of a vehicle with that plate, found by
+---none, so it answered nothing (false alarm « plate_stash_not_moved: not_ours », 18/12).
+---@param id string
+---@return table|false|nil
+function Inv.stashOf(id)
+    return exports.ox_inventory:GetInventory({ id = id, type = 'stash' })
+end
+
 ---Registers (again) a stash of ours at this place and opens it for this player (server side: the client never names
 ---it). Registered with a group nobody has: ox_inventory:openInventory of a client is refused, only forceOpenInventory
 ---(this function) opens it. ox_inventory keeps its content in its own table; its hooks (Inv.onTrunkStash) still check
@@ -491,7 +518,7 @@ function Inv.openStash(source, id, label, slots, weight, coords)
     local ok, opened = pcall(function()
         exports.ox_inventory:RegisterStash(id, label, slots, weight, nil, STASH_GROUP, coords)
         -- it exists and carries our marker (a group nobody has), else it is not ours: never opened
-        local inv = exports.ox_inventory:GetInventory(id)
+        local inv = Inv.stashOf(id)
         local groups = type(inv) == 'table' and inv.groups
         if type(groups) ~= 'table' or groups.disdev_vehicles_none ~= 0 then
             return false
@@ -539,6 +566,144 @@ function Inv.removeStash(id)
             exports.ox_inventory:RemoveInventory(id)
         end)
     end
+end
+
+---Units of each item name in a list of ox_inventory items (lesson 147: a move is proven by the counts before / after).
+---@param items any
+---@return table<string, integer>? units by name, nil = unreadable
+---@return integer total
+local function units(items)
+    if type(items) ~= 'table' then
+        return nil, 0
+    end
+    local out, total = {}, 0
+    for _, item in pairs(items) do
+        local count = type(item) == 'table' and math.tointeger(item.count)
+        if type(item) ~= 'table' or type(item.name) ~= 'string' or not count or count < 0 then
+            return nil, 0
+        end
+        out[item.name] = (out[item.name] or 0) + count
+        total = total + count
+    end
+    return out, total
+end
+
+---@param a table<string, integer>
+---@param b table<string, integer>
+---@return boolean
+local function sameUnits(a, b)
+    for name, n in pairs(a) do
+        if b[name] ~= n then
+            return false
+        end
+    end
+    for name in pairs(b) do
+        if a[name] == nil then
+            return false
+        end
+    end
+    return true
+end
+
+---Moves the content of one of our stashes to another id (ChangePlate: `trunkx_<old>` to `trunkx_<new>`), all or
+---nothing, never a duplicate (audit 18/12, lessons 118 and 147):
+---  * both must carry our marker (a stash of another resource with that id is never touched) and the destination must be
+---    EMPTY: the undo is then a ClearInventory of the destination that can only take back what this move added;
+---  * every export is called inside its own pcall (an error is a failure like a refusal), in ONE tick (no yield: nobody
+---    moves an item meanwhile); the counts of each item are compared before / after; the source is read again empty
+---    after its ClearInventory, else the destination is emptied again and nothing moved.
+---@param fromId string
+---@param toId string
+---@param label string
+---@param slots integer
+---@param weight integer grams
+---@return boolean? moved true = moved (or nothing to move); false = NOT moved, proven (code); nil = unknown, nothing
+---was added (ox_inventory stopped, error while reading): a retry is safe
+---@return string? code 'not_ours' | 'not_empty' (destination) | 'refused' (an item refused, undone) | 'stuck' (the
+---undo itself failed: items may be in both stashes, never retried, staff line)
+function Inv.moveStash(fromId, toId, label, slots, weight)
+    if not Inv.started() then
+        return nil
+    end
+    local ox = exports.ox_inventory
+    local read, state = pcall(function()
+        local function ours(id)
+            local inv = Inv.stashOf(id)
+            local groups = type(inv) == 'table' and inv.groups
+            return type(groups) == 'table' and groups.disdev_vehicles_none == 0
+        end
+        ox:RegisterStash(fromId, label, slots, weight, nil, STASH_GROUP)
+        if not ours(fromId) then
+            return { code = 'not_ours' }
+        end
+        local items = ox:GetInventoryItems(fromId)
+        local before, total = units(items)
+        if not before then
+            return nil
+        end
+        if total == 0 then
+            return { empty = true }
+        end
+        ox:RegisterStash(toId, label, slots, weight, nil, STASH_GROUP)
+        if not ours(toId) then
+            return { code = 'not_ours' }
+        end
+        local dest, already = units(ox:GetInventoryItems(toId))
+        if not dest or already ~= 0 then
+            return { code = 'not_empty' }
+        end
+        return { items = items, before = before }
+    end)
+    if not read or type(state) ~= 'table' then
+        return nil -- nothing was added: safe to try again
+    end
+    if state.empty then
+        return true
+    end
+    if state.code then
+        return false, state.code
+    end
+    ---Empties the destination again (it was empty before this move) and proves it.
+    local function undo()
+        local cleared = pcall(function()
+            ox:ClearInventory(toId)
+        end)
+        local fine, left = pcall(function()
+            local _, n = units(ox:GetInventoryItems(toId))
+            return n
+        end)
+        return cleared and fine and left == 0
+    end
+    for _, item in pairs(state.items) do
+        local fine, done = pcall(function()
+            return ox:AddItem(toId, item.name, item.count, item.metadata, item.slot)
+        end)
+        if not fine or not done then
+            return false, undo() and 'refused' or 'stuck'
+        end
+    end
+    local counted, after = pcall(function()
+        return units(ox:GetInventoryItems(toId))
+    end)
+    if not counted or not after or not sameUnits(state.before, after) then
+        return false, undo() and 'refused' or 'stuck'
+    end
+    local cleared = pcall(function()
+        ox:ClearInventory(fromId)
+    end)
+    local checked, left = pcall(function()
+        local _, n = units(ox:GetInventoryItems(fromId))
+        return n
+    end)
+    if cleared and not checked then
+        -- the source was emptied but cannot be read again: the copy is the only one left, never undone (staff line)
+        return false, 'stuck'
+    end
+    if not cleared or left ~= 0 then
+        -- the source kept its items: the copy goes, nothing moved (never the same items in both)
+        return false, undo() and 'refused' or 'stuck'
+    end
+    return true
 end
 
 ---Closes the inventory of this player (the stash of a trunk when this resource stops).
@@ -663,4 +828,12 @@ function Inv.setItemImages(map)
     end)
     imageHook = ok and id or nil
     return imageHook ~= nil
+end
+
+---Can a plate change be followed by this inventory? ox_inventory (keys and trunk storage): yes; no inventory: yes
+---(nothing of ours to move); qb-inventory: not yet (TODO(port): setMetadata and moveStash for qb-inventory), the
+---export ChangePlate answers 'unsupported' there.
+---@return boolean
+function Inv.plateMoveSupported()
+    return Inv.started() or GetResourceState('qb-inventory') ~= 'started'
 end

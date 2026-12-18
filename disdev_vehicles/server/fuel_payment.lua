@@ -1,8 +1,9 @@
 -- DisDev Vehicles (disdev_vehicles) - DisDev Studio, MIT License
 -- Support, updates and other scripts: https://discord.gg/DrSNm7w7tP
 
--- Money of the fuel: which account pays, free service, the payment taken in advance and the refunds. Every amount is
--- computed by the server. A money call whose result is unknown (framework error) is never repeated: the player reads
+-- Money of the fuel: which account pays, free service, the card of the pumps (authorisation, then the amount really
+-- served taken at the end), the payment taken in advance of the jerricans and the refunds. Every amount is computed by
+-- the server. A money call whose result is unknown (framework error) is never repeated: the player reads
 -- that it is being checked and the staff gets a console line and a « À traiter » line of the Admin Center that says to
 -- check the balance before refunding by hand.
 local Payment = DisDev.module('FuelPayment')
@@ -65,9 +66,13 @@ end
 ---@param model integer
 ---@return boolean
 function Payment.freeService(source, model)
-    if TrunkClasses.of(model) ~= K.EMERGENCY_CLASS then
-        return false
-    end
+    return TrunkClasses.of(model) == K.EMERGENCY_CLASS and Payment.freeJob(source)
+end
+
+---Is the player on duty in a job of the list Price.freeJobs?
+---@param source integer
+---@return boolean
+function Payment.freeJob(source)
     local job = Fw.job(source)
     if not job or not job.onDuty then
         return false
@@ -137,6 +142,100 @@ function Payment.take(source, wanted, unit, free, reason)
         return nil, Payment.failed(source, account, price, code)
     end
     return { litres = litres, price = price, account = account, partial = partial }
+end
+
+---« Carte insérée » at a pump or a charger: the account that will pay what is served, when it holds at least the price
+---of one litre / kWh. Setting Price.account: 'bank' or 'cash' = that account; 'auto' = the bank (a card), else the cash.
+---nil + locale key (+ format argument) when nothing can pay.
+---@param source integer
+---@param unit number price of one litre / kWh
+---@return string? account
+---@return string? err
+---@return any arg
+function Payment.authorize(source, unit)
+    local least = Rules.price(1.0, unit)
+    local setting = DisDev.S.Price.account
+    local order = setting == 'auto' and { 'bank', 'cash' } or { setting }
+    local read = false
+    for _, account in ipairs(order) do
+        local balance = Fw.money(source, account)
+        if balance ~= nil then
+            read = true
+            if balance >= least then
+                return account
+            end
+        end
+    end
+    if not read then
+        return nil, 'fuel_pay_unavailable'
+    end
+    return nil, 'fuel_no_money', Rules.moneyText(least)
+end
+
+---Offline payment by identifier (bank), tried again while the character is still being saved. Cash, no disdev_core,
+---or a failure: a staff line with the identifier and the amount (to take by hand).
+---@param identifier string?
+---@param account string?
+---@param amount integer
+local function payOffline(identifier, account, amount)
+    CreateThread(function()
+        local ok, code = false, 'unsupported'
+        if account == 'bank' and identifier then
+            for try = 1, OFFLINE_TRIES do
+                ok, code = Fw.payOffline(identifier, amount, locale('reason_fuel'))
+                if ok or (code ~= 'player_online' and code ~= 'timeout') then
+                    break
+                end
+                if try < OFFLINE_TRIES then
+                    Wait(OFFLINE_RETRY_MS)
+                end
+            end
+        end
+        if ok then
+            Fw.audit(0, 'fuel_paid_offline', { identifier = identifier, amount = amount })
+            return
+        end
+        local data = { identifier = identifier, account = account, amount = amount, code = tostring(code) }
+        staffCheck(Fw.uncertain(code) and 'fuel_pay_uncertain' or 'fuel_unpaid', data)
+    end)
+end
+
+---End of a pump session: takes the amount really served from the account of the card, never more than it holds (the
+---session stops when it runs out). Once per session (the caller closed it first). Returns the amount taken (for a
+---player gone or another character: the amount asked offline).
+---@param source integer
+---@param session table { identifier, account }
+---@param amount integer computed by the server from the litres served
+---@param sameCharacter boolean the character on this source is still the one who inserted the card
+---@return integer taken
+function Payment.charge(source, session, amount, sameCharacter)
+    if amount <= 0 or not session.account then
+        return 0
+    end
+    if not sameCharacter then
+        payOffline(session.identifier, session.account, amount)
+        return amount
+    end
+    local balance = Fw.money(source, session.account)
+    if balance ~= nil then
+        amount = math.min(amount, balance)
+    end
+    if amount <= 0 then
+        return 0
+    end
+    local ok, code =
+        Fw.pay(source, session.account, amount, locale(session.electric and 'reason_charge' or 'reason_fuel'))
+    if ok then
+        return amount
+    end
+    local data = { source = source, identifier = session.identifier, account = session.account, amount = amount }
+    data.code = tostring(code)
+    if Fw.uncertain(code) then
+        staffCheck('fuel_pay_uncertain', data)
+    else
+        Fw.log('warn', 'fuel_unpaid', data)
+    end
+    return 0
 end
 
 ---Offline refund by identifier (bank), tried again while the character is still being saved. Without disdev_core,

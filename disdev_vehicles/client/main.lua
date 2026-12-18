@@ -18,7 +18,12 @@ local FuelRefuel = DisDev.module('FuelRefuel')
 local ClientKeys = DisDev.module('ClientKeys')
 local ClientTheft = DisDev.module('ClientTheft')
 local ClientBeacon = DisDev.module('ClientBeacon')
+local ClientMileage = DisDev.module('ClientMileage')
+local ClientSeatbelt = DisDev.module('ClientSeatbelt')
+local ClientCruise = DisDev.module('ClientCruise')
+local ClientIndicators = DisDev.module('ClientIndicators')
 local EnterWatch = DisDev.module('EnterWatch')
+local FuelChargers = DisDev.module('FuelChargers')
 local Fw = DisDev.module('Fw')
 local K = DisDev.module('K')
 
@@ -37,6 +42,7 @@ local function addOptions()
     TrunkTarget.start()
     FuelRefuel.start()
     FuelPump.addOptions()
+    FuelChargers.refresh(true) -- placed chargers and their options (again after a restart of ox_target)
     ClientKeys.addOptions()
     ClientTheft.addOptions()
     pumpsKey = pumpModelsKey()
@@ -50,21 +56,31 @@ local function start()
     FuelExports.refreshAliases()
     ClientKeys.start()
     EnterWatch.start()
+    ClientSeatbelt.start()
+    ClientCruise.start()
+    ClientIndicators.start()
 end
 
 ClientSettings.onChange(function(c)
     SeatOptions.applyNoShuffle()
     TrunkTarget.refreshOxStorage()
     FuelPump.refreshBlips()
+    FuelChargers.refresh() -- positions or models changed (or fuel turned on / off)
     if pumpModelsKey() ~= pumpsKey then
         FuelPump.addOptions()
         pumpsKey = pumpModelsKey()
     end
     ClientKeys.refresh()
     ClientKeys.refreshAliases()
-    if not c.fuel and FuelPump.holding() then
+    if not c.fuel and FuelPump.pump() then
         FuelPump.drop()
     end
+    ClientSeatbelt.watch() -- ejection or exit block turned on or off
+    if not c.cruise then
+        ClientCruise.stop(true)
+    end
+    ClientIndicators.watch() -- indicators turned on or off
+    EnterWatch.refreshFlag() -- keys or theft turned on or off
 end)
 
 AddEventHandler('onClientResourceStart', function(resource)
@@ -110,11 +126,16 @@ AddEventHandler('onResourceStop', function(resource)
     FuelRefuel.stop()
     FuelPump.removeOptions()
     FuelPump.stop()
+    FuelChargers.stop()
     FuelClient.stop()
     ClientKeys.stop()
     ClientTheft.stop()
     ClientBeacon.stop()
+    ClientMileage.stop()
     EnterWatch.stop()
+    ClientSeatbelt.stop()
+    ClientCruise.shutdown()
+    ClientIndicators.stop()
 end)
 
 -- locked trunks known to this client: their lid is kept shut (client/trunk_guard.lua)
@@ -159,11 +180,48 @@ Fw.onInventoryChange(ClientKeys.scheduleRefresh)
 -- at the wheel: key of a vehicle that just came out, then the engine rule
 lib.onCache('seat', function(seat)
     ClientKeys.onSeat(seat)
+    ClientMileage.onSeat(seat) -- the counter shows a few seconds (client/mileage.lua)
+    SetTimeout(0, ClientCruise.onVehicle) -- another seat: the cruise control stops
+    SetTimeout(0, ClientIndicators.onVehicle) -- driver seat taken or left: watch of the lights
+end)
+-- first value of the counter written by the server just after taking the wheel
+---@diagnostic disable-next-line: param-type-mismatch
+AddStateBagChangeHandler(K.STATE_MILEAGE, nil, function(bagName, _, value)
+    ClientMileage.onBag(bagName, value)
+end)
+
+-- DisDev HUD started or stopped: one display only (client/settings.lua)
+ClientSettings.onHud(function(shown)
+    if shown then
+        ClientMileage.stop()
+    end
+    ClientBeacon.redraw()
+end)
+
+-- a new ped (model change, respawn) loses its config flags
+lib.onCache('ped', function()
+    SetTimeout(0, EnterWatch.refreshFlag)
 end)
 
 -- beacon of a stolen vehicle on the HUD of its occupants (client/beacon.lua); cache.vehicle is set after this event
 lib.onCache('vehicle', function()
     SetTimeout(0, ClientBeacon.refresh)
+    SetTimeout(0, ClientSeatbelt.onVehicle) -- unbuckled on leaving, watch of the car (client/seatbelt.lua)
+    SetTimeout(0, ClientCruise.onVehicle) -- out of the vehicle: the cruise control stops
+    SetTimeout(0, ClientIndicators.onVehicle) -- lights of the vehicle taken applied, watch of the driver
+end)
+-- cruise control and indicators of every vehicle, written by the server only (client/cruise.lua, client/indicators.lua)
+---@diagnostic disable-next-line: param-type-mismatch
+AddStateBagChangeHandler(K.STATE_CRUISE, nil, function(bagName, _, value)
+    ClientCruise.onBag(bagName, value)
+end)
+---@diagnostic disable-next-line: param-type-mismatch
+AddStateBagChangeHandler(K.STATE_INDICATORS, nil, function(bagName, _, value)
+    ClientIndicators.onBag(bagName, value)
+end)
+-- seatbelt of this player, written by the server only
+AddStateBagChangeHandler(K.STATE_BELT, ('player:%d'):format(cache.serverId), function(_, _, value)
+    ClientSeatbelt.onBag(value)
 end)
 ---@diagnostic disable-next-line: param-type-mismatch
 AddStateBagChangeHandler(K.STATE_BEACON, nil, function(bagName)
@@ -172,6 +230,10 @@ end)
 
 RegisterNetEvent(K.EVENT .. 'pump:back', function(reason)
     FuelPump.drop(reason)
+end)
+
+RegisterNetEvent(K.EVENT .. 'fuel:done', function(result, reason)
+    FuelRefuel.done(type(result) == 'table' and result or nil, reason)
 end)
 
 -- export for the other scripts (docs/API-COMPAT.md): is this player hidden in a trunk?

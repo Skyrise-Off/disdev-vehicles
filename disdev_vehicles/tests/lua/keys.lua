@@ -1,7 +1,7 @@
 -- DisDev Vehicles (disdev_vehicles) - DisDev Studio, MIT License
 -- Support, updates and other scripts: https://discord.gg/DrSNm7w7tP
 
--- Vehicle keys on the REAL files (rules R1 to R5): remise rules (never twice, unreadable inventory, hook),
+-- Vehicle keys on the REAL files (see docs/API-COMPAT.md): remise rules (never twice, unreadable inventory, hook),
 -- claim rules R1 to R5, lock / unlock (key plate AND model, plate noted at first sight, distance, instance, hook
 -- budget, rate limits, native set again), key used in the inventory, engine rule, duplicate (owner only, payment,
 -- refund, uncertain, quota per character), ESX events, temporary keys, trunk lock without our keys (owner rule, other
@@ -961,7 +961,7 @@ local mutants = {
     {
         name = 'R3 saved model no longer compared',
         file = 'server/keys.lua',
-        from = 'return saved ~= nil and saved == modelOf%(entity%)',
+        from = 'return saved ~= nil and DoesEntityExist%(entity%) and saved == modelOf%(entity%)',
         to = 'return true',
         attempt = 'ownedModel',
     },

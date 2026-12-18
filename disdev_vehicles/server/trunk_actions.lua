@@ -496,6 +496,7 @@ local function clientMade(entity)
     local first = math.tointeger(NetworkGetFirstEntityOwner(entity)) or -1 -- read live (handles are reused)
     return GetEntityPopulationType(entity) == K.KEY_POPULATION_SCRIPT and first > 0
 end
+Actions.clientMade = clientMade
 
 ---Another existing vehicle carries this plate (a copy of the plate, or the original of a copy).
 ---@param entity integer
@@ -526,6 +527,11 @@ local function stashOf(ctx)
         return nil
     end
     if ProvenVehicles.plateOf(ctx.entity) == ctx.plate then
+        local PlateChange = DisDev.module('PlateChange')
+        PlateChange.retryStash(ctx.plate) -- a storage that could not follow a plate change yet
+        if PlateChange.stashBlocked(ctx.plate) then
+            return tempIds[ctx.entity], true -- the storage of this old plate still waits to follow its vehicle
+        end
         local owned = Fw.plateOwnedWithModel(ctx.plate, GetEntityModel(ctx.entity))
         if owned == nil then
             return nil
@@ -644,6 +650,24 @@ local function granted(source, inventoryId)
         return nil, 'err_vehicle_locked'
     end
     return e
+end
+
+---ChangePlate: the storage kept under the old plate moves to the new one (all or nothing). The players who had it open
+---lose it (their screen closes): nobody moves an item of it meanwhile.
+---@param old string
+---@param new string
+---@param model integer
+---@return boolean? moved nil = ox_inventory could not answer (tried again at the next opening)
+function Actions.movePlate(old, new, model)
+    local from, to = K.STASH_PREFIX .. old, K.STASH_PREFIX .. new
+    for src, g in pairs(grants) do
+        if g.id == from then
+            grants[src] = nil
+            Inv.closeFor(src)
+        end
+    end
+    local size = K.STASH_SIZE[ModelClasses.of(model) or -1] or K.STASH_DEFAULT_SIZE
+    return Inv.moveStash(from, to, locale('stash_label', new), size[1], size[2])
 end
 
 ---A vehicle was removed: its temporary stash goes with it (the handle may be given to another vehicle later), and

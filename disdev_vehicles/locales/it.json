@@ -93,8 +93,6 @@
   "fuel_free_service": "Pieno di servizio: gratis.",
   "fuel_free": "gratis",
   "fuel_nothing": "Non è stato addebitato nulla.",
-  "fuel_progress": "Rifornimento in corso",
-  "charge_progress": "Ricarica in corso",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L versati",

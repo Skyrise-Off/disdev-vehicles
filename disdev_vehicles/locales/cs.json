@@ -93,8 +93,6 @@
   "fuel_free_service": "Služební tankování: zdarma.",
   "fuel_free": "zdarma",
   "fuel_nothing": "Nic nebylo strženo.",
-  "fuel_progress": "Probíhá tankování",
-  "charge_progress": "Probíhá dobíjení",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "Vylito %s L",

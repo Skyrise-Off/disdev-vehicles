@@ -34,10 +34,19 @@ local DEFAULTS = {
         streetMax = 60,
         engineOff = true,
         pumpSeconds = 25,
+        tearBody = 150, -- a vehicle that drives off plugged: body damage (0-1000)
+        tearEngine = 50, -- and engine damage (0-1000)
+        tearOutMinutes = 3, -- the pump (or charger) is out of service this long (0 = never)
         tanks = {},
     },
     Price = { litre = 2.0, kwh = 1.0, can = 150, account = 'auto', freeJobs = { 'police', 'ambulance' } },
-    Stations = { blips = 'all', extraPumps = {}, list = Factory.STATIONS },
+    Stations = {
+        blips = 'all',
+        extraPumps = {},
+        list = Factory.STATIONS,
+        chargers = Factory.CHARGERS,
+        extraChargers = {},
+    },
     Electric = { models = Factory.ELECTRIC },
     Keys = {
         enabled = true,
@@ -53,6 +62,8 @@ local DEFAULTS = {
         remoteKey = 'U', -- default key of the remote (product decision 13/12); each player changes it in the FiveM settings
         classFamilies = KeyRules.CLASS_FAMILIES,
         makeImages = {},
+        -- resources allowed to change a plate (export ChangePlate): the DisDev garage script by default
+        plateCallers = K.PLATE_CALLERS,
     },
     Theft = {
         enabled = true,
@@ -80,6 +91,35 @@ local DEFAULTS = {
         newModels = {},
         oldModels = Factory.THEFT_OLD_MODELS,
     },
+    Mileage = {
+        enabled = true,
+        source = 'disdev', -- our counter decides; another counter (esx_hud) is read once per plate (product decision 17/12)
+        unit = 'auto', -- each player's game setting (km or miles)
+        showOnEnter = true,
+    },
+    Seatbelt = {
+        enabled = true,
+        key = 'B', -- default key; each player changes it in the FiveM settings
+        eject = true, -- unbuckled: through the windscreen on a hard crash
+        ejectSpeed = 70, -- km/h forward before the crash
+        ejectDrop = 45, -- % of that speed lost in one sample (0.1 s)
+        ejectDamage = 25, -- health lost (never below a living ped)
+        blockExit = true, -- buckled: the exit key does nothing (unfasten first)
+        volume = 60, -- % loudness of the buckle sound, heard by this player only (0 = silent)
+    },
+    Cruise = {
+        enabled = true,
+        key = 'CAPITAL', -- default key (Caps Lock); each player changes it in the FiveM settings
+        minSpeed = 30, -- km/h: slower, the key does nothing
+        step = 5, -- km/h added or taken by the hidden keys « faster » / « slower »
+    },
+    Indicators = {
+        enabled = true,
+        keyLeft = 'LEFT', -- default keys (arrows); each player changes them in the FiveM settings
+        keyRight = 'RIGHT',
+        keyHazard = 'UP',
+        autoCancel = true, -- a turn indicator stops by itself once the turn is taken
+    },
 }
 Settings.DEFAULTS = DEFAULTS
 
@@ -89,6 +129,9 @@ local MAX_STATIONS, MAX_PUMPS, MAX_ELECTRIC, MAX_JOBS, MAX_TANKS = 100, 30, 300,
 local GIVE_ON_SPAWN = { script = true, owned = true, none = true }
 local MAX_MAKES, MAX_IMAGE_LENGTH = 200, 64
 local MAX_THEFT_MODELS = 300
+local MAX_PLATE_CALLERS = 20
+local MILEAGE_SOURCES = { disdev = true, other = true }
+local MILEAGE_UNITS = { auto = true, km = true, mi = true }
 
 ---@param value any
 ---@param fallback boolean
@@ -192,6 +235,30 @@ local function stations(list, fallback)
     end
     return out
 end
+
+---Charging stations placed by this resource: { x, y, z, h } (h = heading in degrees), K.MAX_CHARGERS at most.
+---A position of /disdev arrives as a vector4 (w = heading) or a record { x, y, z, h }.
+---@param list any
+---@param fallback table
+---@return table[]
+local function chargers(list, fallback)
+    local out = {}
+    if type(list) ~= 'table' then
+        list = fallback
+    end
+    for _, c in ipairs(list) do
+        local t = type(c)
+        if (t == 'table' or t == 'vector3' or t == 'vector4') and #out < K.MAX_CHARGERS then
+            local x, y, z = tonumber(c.x), tonumber(c.y), tonumber(c.z)
+            local h = tonumber(t == 'vector4' and c.w or c.h) or 0.0
+            if x and y and z and math.abs(x) < 20000 and math.abs(y) < 20000 and math.abs(z) < 5000 and h == h then
+                out[#out + 1] = { x = x + 0.0, y = y + 0.0, z = z + 0.0, h = (h % 360) + 0.0 }
+            end
+        end
+    end
+    return out
+end
+Settings.chargers = chargers
 
 ---Tank sizes of addon models: { model name = litres }, litres K.TANK_MIN-K.TANK_MAX, at most 200 models.
 ---@param map any
@@ -362,6 +429,60 @@ local function boundKeys(keys, d)
         remoteKey = keyName(keys.remoteKey, d.remoteKey),
         classFamilies = classMap(keys.classFamilies, d.classFamilies),
         makeImages = makeMap(keys.makeImages, d.makeImages, imageName),
+        plateCallers = names(keys.plateCallers, MAX_PLATE_CALLERS, d.plateCallers),
+    }
+end
+
+---@param m table section Mileage of the values
+---@param d table defaults Mileage
+---@return table
+local function boundMileage(m, d)
+    return {
+        enabled = bool(m.enabled, d.enabled),
+        source = MILEAGE_SOURCES[m.source] and m.source or d.source,
+        unit = MILEAGE_UNITS[m.unit] and m.unit or d.unit,
+        showOnEnter = bool(m.showOnEnter, d.showOnEnter),
+    }
+end
+
+---@param b table section Seatbelt of the values
+---@param d table defaults Seatbelt
+---@return table
+local function boundSeatbelt(b, d)
+    return {
+        enabled = bool(b.enabled, d.enabled),
+        key = keyName(b.key, d.key),
+        eject = bool(b.eject, d.eject),
+        ejectSpeed = int(b.ejectSpeed, 30, 200, d.ejectSpeed),
+        ejectDrop = int(b.ejectDrop, 20, 90, d.ejectDrop),
+        ejectDamage = int(b.ejectDamage, 0, 100, d.ejectDamage),
+        blockExit = bool(b.blockExit, d.blockExit),
+        volume = int(b.volume, 0, 100, d.volume),
+    }
+end
+
+---@param c table section Cruise of the values
+---@param d table defaults Cruise
+---@return table
+local function boundCruise(c, d)
+    return {
+        enabled = bool(c.enabled, d.enabled),
+        key = keyName(c.key, d.key),
+        minSpeed = int(c.minSpeed, 10, 120, d.minSpeed),
+        step = int(c.step, 1, 20, d.step),
+    }
+end
+
+---@param i table section Indicators of the values
+---@param d table defaults Indicators
+---@return table
+local function boundIndicators(i, d)
+    return {
+        enabled = bool(i.enabled, d.enabled),
+        keyLeft = keyName(i.keyLeft, d.keyLeft),
+        keyRight = keyName(i.keyRight, d.keyRight),
+        keyHazard = keyName(i.keyHazard, d.keyHazard),
+        autoCancel = bool(i.autoCancel, d.autoCancel),
     }
 end
 
@@ -410,6 +531,9 @@ function Settings.bound(values)
             streetMax = streetMax,
             engineOff = bool(fuel.engineOff, d.Fuel.engineOff),
             pumpSeconds = int(fuel.pumpSeconds, 10, 90, d.Fuel.pumpSeconds),
+            tearBody = int(fuel.tearBody, 0, 1000, d.Fuel.tearBody),
+            tearEngine = int(fuel.tearEngine, 0, 1000, d.Fuel.tearEngine),
+            tearOutMinutes = int(fuel.tearOutMinutes, 0, 30, d.Fuel.tearOutMinutes),
             tanks = tanks(fuel.tanks),
         },
         Price = {
@@ -422,11 +546,17 @@ function Settings.bound(values)
         Stations = {
             blips = BLIPS[st.blips] and st.blips or d.Stations.blips,
             extraPumps = names(st.extraPumps, MAX_PUMPS),
+            chargers = chargers(st.chargers, d.Stations.chargers),
+            extraChargers = names(st.extraChargers, MAX_PUMPS),
             list = stations(st.list, d.Stations.list),
         },
         Electric = { models = names(el.models, MAX_ELECTRIC, d.Electric.models) },
         Keys = boundKeys(section(values, 'Keys'), d.Keys),
         Theft = boundTheft(section(values, 'Theft'), d.Theft),
+        Mileage = boundMileage(section(values, 'Mileage'), d.Mileage),
+        Seatbelt = boundSeatbelt(section(values, 'Seatbelt'), d.Seatbelt),
+        Cruise = boundCruise(section(values, 'Cruise'), d.Cruise),
+        Indicators = boundIndicators(section(values, 'Indicators'), d.Indicators),
     }
 end
 
@@ -491,7 +621,8 @@ end
 
 ---The part sent to every player (GlobalState): display filters only, never a price rule the client could decide.
 ---@param s table effective settings
----@param runtime table { fuelActive, fuelOwner?, oxInventory, keysActive, keysOwner?, rev }
+---@param runtime table { fuelActive, fuelOwner?, oxInventory, keysActive, keysOwner?, mileageActive, seatbeltActive,
+---  rev }
 ---@return table
 function Settings.client(s, runtime)
     return {
@@ -519,6 +650,8 @@ function Settings.client(s, runtime)
             stations = s.Stations.list,
             blips = s.Stations.blips,
             extraPumps = s.Stations.extraPumps,
+            chargers = s.Stations.chargers,
+            extraChargers = s.Stations.extraChargers,
             electric = s.Electric.models,
             cans = runtime.oxInventory == true,
         },
@@ -542,6 +675,29 @@ function Settings.client(s, runtime)
             clone = s.Theft.clone,
             clonerSeconds = s.Theft.clonerSeconds,
             excludedModels = s.Theft.excludedModels,
+        },
+        mileage = {
+            active = runtime.mileageActive == true, -- our counter runs (on, base ready, no relay)
+            unit = s.Mileage.unit,
+            show = s.Mileage.showOnEnter,
+        },
+        seatbelt = {
+            active = runtime.seatbeltActive == true, -- our seatbelt runs (setting on)
+            key = s.Seatbelt.key,
+            eject = s.Seatbelt.eject,
+            ejectSpeed = s.Seatbelt.ejectSpeed,
+            ejectDrop = s.Seatbelt.ejectDrop,
+            ejectDamage = s.Seatbelt.ejectDamage,
+            blockExit = s.Seatbelt.blockExit,
+            volume = s.Seatbelt.volume,
+        },
+        cruise = { active = s.Cruise.enabled, key = s.Cruise.key, minSpeed = s.Cruise.minSpeed, step = s.Cruise.step },
+        indicators = {
+            active = s.Indicators.enabled,
+            keyLeft = s.Indicators.keyLeft,
+            keyRight = s.Indicators.keyRight,
+            keyHazard = s.Indicators.keyHazard,
+            autoCancel = s.Indicators.autoCancel,
         },
     }
 end

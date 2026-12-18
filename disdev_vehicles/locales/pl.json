@@ -93,8 +93,6 @@
   "fuel_free_service": "Tankowanie służbowe: za darmo.",
   "fuel_free": "za darmo",
   "fuel_nothing": "Nic nie pobrano.",
-  "fuel_progress": "Tankowanie",
-  "charge_progress": "Ładowanie",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "Wylano %s L",

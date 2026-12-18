@@ -93,8 +93,6 @@
   "fuel_free_service": "Tjenestetankning: gratis.",
   "fuel_free": "gratis",
   "fuel_nothing": "Der blev ikke trukket noget.",
-  "fuel_progress": "Tanker",
-  "charge_progress": "Oplader",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L tømt",

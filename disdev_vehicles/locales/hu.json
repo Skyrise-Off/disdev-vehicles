@@ -93,8 +93,6 @@
   "fuel_free_service": "Szolgálati tankolás: ingyenes.",
   "fuel_free": "ingyenes",
   "fuel_nothing": "Nem vontak le semmit.",
-  "fuel_progress": "Tankolás folyamatban",
-  "charge_progress": "Töltés folyamatban",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L kiöntve",

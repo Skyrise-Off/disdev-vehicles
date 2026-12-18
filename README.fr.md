@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/cover.webp" alt="DisDev Vehicles : clés, verrous, coffres et essence pour FiveM" width="100%">
+<img src=".github/assets/cover.webp" alt="DisDev Vehicles : clés, verrous, coffres, essence et aides à la conduite pour FiveM" width="100%">
 
 # DisDev Vehicles
 
@@ -19,9 +19,11 @@
 
 ## État
 
-Version 1.0.0. Testée en jeu sur **ESX Legacy** avec ox_inventory et [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). La passerelle **QBCore** et **Qbox**, l'ox_target d'origine et qb-inventory sont couverts par les tests hors ligne (`node tools/test.mjs`) et par les revues de sécurité du studio, **pas encore par une session en jeu** : dites-nous ce que vous constatez. Les chiffres du moniteur de ressources ne sont pas encore mesurés (le code est conçu pour ne rien faire au repos : aucune boucle à pied).
+Version 1.1.0. Testée en jeu sur **ESX Legacy** avec ox_inventory et [DisDev ox_target](https://github.com/Skyrise-Off/disdev-ox-target). La passerelle **QBCore** et **Qbox**, l'ox_target d'origine et qb-inventory sont couverts par les tests hors ligne (`node tools/test.mjs`) et par les revues de sécurité du studio, **pas encore par une session en jeu** : dites-nous ce que vous constatez. Les chiffres du moniteur de ressources ne sont pas encore mesurés (le code est conçu pour ne rien faire au repos : aucune boucle à pied).
 
-> **Langues.** Les textes des joueurs sont livrés en 14 langues (`locales/`) : fr, en, de, es, pt-br, nl, pl, tr, it, cs, sv, da, ro, hu. La langue suit ox_lib : réglez-la avec `setr ox:locale "fr"` dans votre `server.cfg` (`en` par défaut). Les traductions autres que le français et l'anglais sont assistées par machine et pas encore relues par des natifs : les corrections sont les bienvenues.
+> **Langues.** Les textes des joueurs sont livrés en 14 langues (`locales/`) : fr, en, de, es, pt-br, nl, pl, tr, it, cs, sv, da, ro, hu. La langue suit ox_lib : réglez-la avec `setr ox:locale "fr"` dans votre `server.cfg` (`en` par défaut). Les traductions autres que le français et l'anglais sont assistées par machine et pas encore relues par des natifs : les corrections sont les bienvenues. Les textes ajoutés en 1.1.0 (recharge électrique, kilométrage, ceinture, régulateur, clignotants) existent en français et en anglais ; les autres langues les affichent en anglais en attendant leur traduction.
+>
+> **Prise en main des aides à la conduite.** Les réglages du régulateur, de l'éjection sans ceinture et du pistolet en main ont été réglés sur un seul serveur de test et seront affinés dans les prochaines versions : chaque valeur est dans `config/` ou dans `/disdev`.
 
 ## Ce que ça fait
 
@@ -32,7 +34,13 @@ Des libellés courts sur la partie du véhicule visée, avec ox_target : « Ouvr
 - **Portières, capot, coffre** : chacun s'ouvre et se ferme depuis sa place, les portes arrière des fourgons ensemble. Ils remplacent les options génériques d'ox_target.
 - **Choix de la place** : un « Monter » par place libre, là où l'on monte pour cette place. Plus de glissement vers la place du conducteur.
 - **Coffre** : ouvrir, fermer, stockage (coffre d'ox_inventory, seulement couvercle ouvert), verrou avec la clé, et se cacher dedans (écran noir, invite « [F] SORTIR » au centre ; éjecté si la voiture est détruite, coule ou disparaît). Une table d'une centaine de modèles dit où sont vraiment le coffre et le moteur (coffre avant, moteur arrière, sans coffre, trop petit).
-- **Essence** : consommation réglée sur la durée d'un plein, les gros véhicules consomment plus, un réservoir abîmé fuit, 32 stations de la carte avec blips, pistolet et tuyau à la pompe, paiement au litre, recharge des électriques, jerrican.
+- **Essence** : consommation réglée sur la durée d'un plein, les gros véhicules consomment plus, un réservoir abîmé fuit, 32 stations de la carte avec blips, jerrican. À la pompe, la carte est insérée, le pistolet se branche sur le véhicule, les litres montent pendant que l'on attend où l'on veut, et l'on paie ce qui a vraiment été versé ; partir branché arrache le tuyau (dégâts, pompe hors service quelques minutes).
+- **Véhicules électriques** : ils se rechargent seulement à une borne (le jeu n'en a pas : le script en pose 14, d'autres dans `/disdev`, avec un modèle low poly libre crédité dans [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)), câble et prix au kWh ; les véhicules à essence seulement à une pompe.
+- **Kilométrage** : les véhicules possédés ont un compteur, compté par le serveur (personne ne peut le baisser), montré quelques secondes quand on prend le volant (km ou miles selon le réglage du jeu de chaque joueur) et lisible par les garages par des exports. Les kilométrages qu'esx_hud avait enregistrés sont repris une fois au premier démarrage.
+- **Ceinture** : touche **B** en voiture, à toutes les places, vérifiée par le serveur et détachée en sortant. Sans ceinture, un choc violent fait passer par le pare-brise ; ceinture attachée, impossible de sortir avant de la détacher (réglable). Les autres scripts et HUD lisent `IsSeatbeltOn`.
+- **Régulateur de vitesse** : **Verr. Maj** tient la vitesse actuelle tout seul, sans pédale ; on accélère pour doubler et la voiture revient à la vitesse choisie. Coupé au frein, au frein à main, au choc, en quittant la route ou avec la même touche.
+- **Clignotants** : **flèches gauche / droite** pour les clignotants, **flèche du haut** pour les feux de détresse, vus par tout le monde ; un clignotant s'éteint tout seul une fois le virage pris.
+- **Changement de plaque** : un garage ou un magasin de plaques appelle `ChangePlate` et les clés, le contenu du coffre, les verrous et le kilométrage suivent la nouvelle plaque.
 - **Serveur autoritaire** : distance, instance, vitesse, verrou, argent et chaque prix sont vérifiés et calculés par le serveur. Le client n'est jamais cru.
 - **S'entend avec vos scripts** : exports de LegacyFuel et `state.fuel` comme ox_fuel ; si un autre script d'essence tourne, notre partie essence se coupe et lui relaie les valeurs ; si un autre script de clés tourne (qb-vehiclekeys, qbx_vehiclekeys, wasabi_carlock...), nos clés se coupent.
 
@@ -41,7 +49,7 @@ Des libellés courts sur la partie du véhicule visée, avec ox_target : « Ouvr
 
 Deux minutes.
 
-1. Téléchargez **`disdev_vehicles-1.0.0.zip`** dans la [dernière release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (pas « Source code ») et placez le dossier `disdev_vehicles` dans vos `resources/`.
+1. Téléchargez **`disdev_vehicles-1.1.0.zip`** dans la [dernière release](https://github.com/Skyrise-Off/disdev-vehicles/releases/latest) (pas « Source code ») et placez le dossier `disdev_vehicles` dans vos `resources/`.
 2. Ajoutez `ensure disdev_vehicles` à `server.cfg`, à n'importe quelle place : le serveur démarre ox_lib et ox_target avant lui, et votre framework, votre inventaire et vos autres scripts sont suivis pendant que le serveur tourne.
 
 C'est tout. La clé de véhicule et le cloneur de clé s'installent tout seuls (avec ou sans `disdev_core`) ; sur ESX + ox_inventory, la console vous demande une seule fois de redémarrer le serveur deux fois au tout premier démarrage (ox_inventory ne lit les nouveaux objets qu'à son démarrage). Les images sont lues dans cette ressource : rien à copier.
@@ -66,7 +74,7 @@ Il faut `ox_lib`, `ox_target` et OneSync. Facultatif : `oxmysql` (propriétaire 
 
 Tout marche dès le premier `ensure`. Trois niveaux, le dernier gagne :
 
-1. les fichiers commentés [`config.lua`](disdev_vehicles/config.lua) et [`config/*.lua`](disdev_vehicles/config) (clés, vol, portières, coffre, essence, stations) ;
+1. les fichiers commentés [`config.lua`](disdev_vehicles/config.lua) et [`config/*.lua`](disdev_vehicles/config) (clés, vol, portières, coffre, essence, stations, kilométrage, ceinture, régulateur, clignotants) ;
 2. des convars dans `server.cfg` : `setr disdev_vehicles:<Section>.<nom> <valeur>`, par exemple `setr disdev_vehicles:Fuel.tankMinutes 90` ;
 3. si la ressource facultative `disdev_core` (le DisDev Admin Center, vendu séparément) tourne : la page `/disdev` > Véhicules, appliquée en direct.
 
@@ -74,7 +82,7 @@ Une valeur absente ou fausse reprend sa valeur d'usine.
 
 ## L'utiliser dans vos scripts
 
-Exports, états, événements et crochets sont listés (en anglais) dans [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md) : essence (`GetFuel`, `SetFuel`, mêmes noms que LegacyFuel et alias des scripts d'essence courants), clés (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), moteur (`CanStartEngine`, `ToggleEngine` : notre règle du moteur, pour un HUD), coffre (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`) et crochets de `server/editable.lua` et `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). Les images des clés : [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
+Exports, états, événements et crochets sont listés (en anglais) dans [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md) : essence (`GetFuel`, `SetFuel`, mêmes noms que LegacyFuel et alias des scripts d'essence courants), clés (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), moteur (`CanStartEngine`, `ToggleEngine` : notre règle du moteur, pour un HUD), ceinture (`IsSeatbeltOn`), régulateur et clignotants (`GetCruiseSpeed`, `GetIndicators`), kilométrage (`GetMileage`, `SetMileage`, `ProveVehicle`), changement de plaque (`ChangePlate`), coffre (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`) et crochets de `server/editable.lua` et `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). Les images des clés : [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
 
 ```lua
 -- serveur : donner la clé d'un véhicule que votre script vient de créer

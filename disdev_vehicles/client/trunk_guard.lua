@@ -7,14 +7,15 @@
 -- over several frames, so shutting it instantly in the next frame is never seen.
 -- - every client (network owner for real, the others locally so their view never shows an opening before the sync):
 --   a per-frame pass over the locked trunks within K.GUARD_RADIUS, only while there is one;
--- - the network owner also locks the lid door itself (physical or NPC opening), never the whole vehicle (the cabin
---   stays usable).
+-- - the lid door is never locked on its own: SetVehicleIndividualDoorsLocked turns the whole lock status into
+--   « partial » (11) until the next SetVehicleDoorsLocked, which every lock reader took for « locked » (prompt stuck on
+--   « Déverrouiller », bug of 18/12). The network owner puts back a whole status on a vehicle left « partial » by an
+--   older version.
 -- Locked vehicles come from the state bag K.STATE_LOCKED (written by the server); no world scan. The near list is
 -- read again every K.GUARD_MS. At rest (no locked trunk known): no thread.
 local Guard = DisDev.module('TrunkGuard')
 local K = DisDev.module('K')
-
-local LOCKED, UNLOCKED = 2, 1 -- eCarLock (SET_VEHICLE_DOORS_LOCKED)
+local Doors = DisDev.module('Doors')
 
 local locked = {} ---@type table<integer, true> netId -> locked trunk known to this client
 local near = {} ---@type integer[] vehicles of locked trunks within K.GUARD_RADIUS (read every K.GUARD_MS)
@@ -26,11 +27,12 @@ local function owned(vehicle)
     return NetworkGetEntityOwner(vehicle) == cache.playerId
 end
 
+---A vehicle left « partial » (lid locked on its own by an older version): the network owner sets the whole
+---status again from its driver door (the only fix: the partial status stays until the next SetVehicleDoorsLocked).
 ---@param vehicle integer
----@param status integer
-local function lockLid(vehicle, status)
-    if GetVehicleIndividualDoorLockStatus(vehicle, K.BOOT_DOOR) ~= status then
-        SetVehicleIndividualDoorsLocked(vehicle, K.BOOT_DOOR, status)
+function Guard.heal(vehicle)
+    if owned(vehicle) and GetVehicleDoorLockStatus(vehicle) == K.LOCK_PARTIAL then
+        SetVehicleDoorsLocked(vehicle, Doors.lockStatus(vehicle))
     end
 end
 
@@ -65,9 +67,7 @@ function Guard.pass()
         else
             local vehicle = NetToVeh(netId)
             if vehicle ~= 0 and DoesEntityExist(vehicle) then
-                if owned(vehicle) then
-                    lockLid(vehicle, LOCKED)
-                end
+                Guard.heal(vehicle)
                 if #(GetEntityCoords(vehicle) - here) <= K.GUARD_RADIUS then
                     list[#list + 1] = vehicle
                     if GetVehicleDoorAngleRatio(vehicle, K.BOOT_DOOR) > 0.0 then
@@ -121,7 +121,7 @@ function Guard.onLocked(bagName, value)
     if NetworkDoesNetworkIdExist(netId) then
         local vehicle = NetToVeh(netId)
         if vehicle ~= 0 and DoesEntityExist(vehicle) then
-            lockLid(vehicle, UNLOCKED) -- the lid door opens again (any client: local state only when not owner)
+            Guard.heal(vehicle)
         end
     end
     for i = #near, 1, -1 do
@@ -131,15 +131,7 @@ function Guard.onLocked(bagName, value)
     end
 end
 
----Resource stop: the lid doors locked by this client are given back.
+---Resource stop: nothing locked by this client to give back, the lists are emptied.
 function Guard.stop()
-    for netId in pairs(locked) do
-        if NetworkDoesNetworkIdExist(netId) then
-            local vehicle = NetToVeh(netId)
-            if vehicle ~= 0 and DoesEntityExist(vehicle) then
-                lockLid(vehicle, UNLOCKED)
-            end
-        end
-    end
     locked, near = {}, {}
 end

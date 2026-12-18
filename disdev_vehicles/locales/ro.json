@@ -93,8 +93,6 @@
   "fuel_free_service": "Alimentare de serviciu: gratuit.",
   "fuel_free": "gratuit",
   "fuel_nothing": "Nu s-a luat nimic.",
-  "fuel_progress": "Se alimentează",
-  "charge_progress": "Se încarcă",
   "fuel_counter": "%s L · %s",
   "charge_counter": "%s kWh · %s",
   "can_counter": "%s L vărsați",

@@ -146,6 +146,8 @@ local function build()
         line(name).trunk = 'rear'
     end
     line('neo').trunk, line('neo').hood = 'both', 'rear' -- a trunk at each end, the engine at the back
+    -- Obey Omnis e-GT (in-game review of 18/12): a trunk at each end; a person climbs in the rear one only (boot lid)
+    line('omnisegt').trunk = 'both'
     for _, name in ipairs(SMALL) do
         line(name).climb = false
     end

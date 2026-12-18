@@ -11,12 +11,34 @@ local Settings = DisDev.module('Settings')
 local K = DisDev.module('K')
 
 local CONVAR_PREFIX = DisDev.Resource .. ':'
-local SECTIONS = { 'Doors', 'Seats', 'Trunk', 'Fuel', 'Price', 'Stations', 'Electric', 'Keys', 'Theft' }
+local SECTIONS = {
+    'Doors',
+    'Seats',
+    'Trunk',
+    'Fuel',
+    'Price',
+    'Stations',
+    'Electric',
+    'Keys',
+    'Theft',
+    'Mileage',
+    'Seatbelt',
+    'Cruise',
+    'Indicators',
+}
 
 local coreValues = nil ---@type table? values of the Admin Center (nil = not running)
 local listeners = {} ---@type fun(before: table, after: table)[]
-local runtime =
-    { fuelActive = false, fuelOwner = nil, oxInventory = false, keysActive = false, keysOwner = nil, rev = 0 }
+local runtime = {
+    fuelActive = false,
+    fuelOwner = nil,
+    oxInventory = false,
+    keysActive = false,
+    keysOwner = nil,
+    mileageActive = false,
+    seatbeltActive = false,
+    rev = 0,
+}
 
 ---Deep copy of plain data (tables, strings, numbers, booleans); vectors become { x, y, z }.
 ---@param value any
@@ -149,7 +171,8 @@ function ServerSettings.setCore(values)
 end
 
 ---State that is not a setting but changes what the players see (fuel owner, ox_inventory started).
----@param key string 'fuelActive' | 'fuelOwner' | 'oxInventory' | 'keysActive' | 'keysOwner'
+---@param key string 'fuelActive' | 'fuelOwner' | 'oxInventory' | 'keysActive' | 'keysOwner' | 'mileageActive' |
+---  'seatbeltActive'
 ---@param value any
 function ServerSettings.setRuntime(key, value)
     if runtime[key] == value then

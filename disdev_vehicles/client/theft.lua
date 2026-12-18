@@ -85,7 +85,7 @@ local expiring = false
 ---@param entity integer
 ---@return boolean
 local function lockedForMe(entity)
-    return GetVehicleDoorLockStatus(entity) > K.LOCK_UNLOCKED and not ClientKeys.hasKey(entity)
+    return Doors.lockStatus(entity) > K.LOCK_UNLOCKED and not ClientKeys.hasKey(entity)
 end
 
 ---Excluded from theft (model of the settings, a vehicle marked by another resource, or a kind of vehicle the
@@ -119,7 +119,7 @@ end
 ---@param entity integer
 ---@return boolean
 local function trunkLockedForMe(entity)
-    local status = GetVehicleDoorLockStatus(entity)
+    local status = Doors.lockStatus(entity)
     local doors = status > K.LOCK_UNLOCKED and status ~= K.LOCK_BOOT_OPEN
     return (doors or Guard.isLocked(entity)) and not ClientKeys.hasKey(entity)
 end

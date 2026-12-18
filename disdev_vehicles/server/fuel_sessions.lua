@@ -1,11 +1,16 @@
 -- DisDev Vehicles (disdev_vehicles) - DisDev Studio, MIT License
 -- Support, updates and other scripts: https://discord.gg/DrSNm7w7tP
 
--- Refuel at a pump, jerrican bought, filled and poured. The server computes every quantity and every price:
---   planned litres = min(missing according to the server level, what the player can pay, what he asked);
---   the planned price is taken IN ADVANCE, the session runs on the server clock;
---   at the end (or on X, or by itself `seconds` + K.SESSION_GRACE_S later), poured = planned x elapsed / seconds,
---   bounded again by what is missing now; the part not poured is refunded. A session closes once.
+-- Refuel at a pump, jerrican bought, filled and poured. The server computes every quantity and every price.
+-- Pump / charger (like a real pump, 18/12): the card was inserted when the nozzle was taken (FuelStations.take: an
+--   account that holds at least one litre). « Faire le plein » plugs the nozzle into the vehicle: planned litres =
+--   min(missing according to the server level, what the account holds now, what he asked); nothing is taken yet, the
+--   session runs on the server clock while the player waits where he likes. It ends by itself (`seconds`), when he
+--   unplugs, when the vehicle tears the hose off, when the account runs out (read every K.FUNDS_CHECK_MS), or when he
+--   leaves: poured = planned x elapsed / seconds, bounded again by what is missing now; THEN the price of what was
+--   poured is taken from the account of the card (never more than it holds). The client can never end such a session.
+-- Jerrican: the planned price is taken IN ADVANCE; at the end (or on X, or by itself `seconds` + K.SESSION_GRACE_S
+--   later), poured = planned x elapsed / seconds, the part not poured is refunded. A session closes once.
 -- The client never sends a price nor a poured quantity. Every session keeps the identifier of the character who paid:
 -- a player gone or switched to another character is refunded offline by identifier (disdev_core), never through the
 -- source (it may be somebody else now). The hook CanRefuel is asked first on every path (pump, jerrican bought, filled,
@@ -24,6 +29,7 @@ local K = DisDev.module('K')
 local sessions = {} ---@type table<integer, table> source -> session
 local starting = {} ---@type table<integer, boolean> source -> a request waits for the hook CanRefuel
 local nextId = 0
+local fundsWatch = false
 local FUEL_TYPES = {
     automobile = true,
     bike = true,
@@ -59,6 +65,16 @@ local function open(source, data)
     data.identifier = Fw.identifier(source) -- the character who paid
     sessions[source] = data
     local id = data.id
+    if data.deferred then
+        SetTimeout(math.ceil(data.seconds * 1000), function()
+            local s = sessions[source]
+            if s and s.id == id then
+                Sessions.close(source, false) -- served to the end: the plug stays in until he unplugs
+            end
+        end)
+        Sessions.watchFunds()
+        return data
+    end
     SetTimeout(math.ceil((data.seconds + K.SESSION_GRACE_S) * 1000), function()
         local s = sessions[source]
         if s and s.id == id then
@@ -66,6 +82,70 @@ local function open(source, data)
         end
     end)
     return data
+end
+
+---Ends the pump session of this player (served to the end, unplugged, torn off, account empty) and tells him the
+---result. nil when he has none.
+---@param source integer
+---@param stopped boolean
+---@param reason string? locale key told with the result
+---@param quiet boolean? the caller answers the client itself (unplug)
+---@return table? result
+function Sessions.close(source, stopped, reason, quiet)
+    local s = sessions[source]
+    if not s then
+        return nil
+    end
+    local ok, result = Sessions.finish(source, s.id, stopped)
+    if ok and not quiet and GetPlayerPed(source) ~= 0 then
+        TriggerClientEvent(K.EVENT .. 'fuel:done', source, result, reason)
+    end
+    return ok and result or nil
+end
+
+---@param source integer
+---@return table? session of a pump (deferred payment)
+function Sessions.pumpOf(source)
+    local s = sessions[source]
+    return s and s.deferred and s or nil
+end
+
+---Price of what a running pump session has poured so far.
+---@param session table
+---@return integer
+local function servedPrice(session)
+    local ratio = math.min(1.0, (GetGameTimer() - session.started) / 1000 / session.seconds)
+    return Rules.price(session.litres * ratio, session.unit)
+end
+
+---While pump sessions run: the account of each is read every K.FUNDS_CHECK_MS; one that no longer covers what was
+---served stops its session (the player spent his money meanwhile). No loop when no pump session runs.
+function Sessions.watchFunds()
+    if fundsWatch then
+        return
+    end
+    fundsWatch = true
+    CreateThread(function()
+        while true do
+            Wait(K.FUNDS_CHECK_MS)
+            local any = false
+            for source, s in pairs(sessions) do
+                if s.deferred then
+                    any = true
+                    if s.account then
+                        local balance = Fw.money(source, s.account)
+                        if balance ~= nil and servedPrice(s) >= balance then
+                            Sessions.close(source, true, 'fuel_funds_out')
+                        end
+                    end
+                end
+            end
+            if not any then
+                break
+            end
+        end
+        fundsWatch = false
+    end)
 end
 
 ---@param source integer
@@ -136,9 +216,15 @@ function Sessions.start(source, netId, mode, asked)
     if not nozzle then
         return false, 'fuel_no_nozzle'
     end
+    if nozzle.entity then
+        return false, 'fuel_unplug_first'
+    end
     local entity, ped = FuelState.vehicleOf(source, netId)
     if not entity or not FUEL_TYPES[GetVehicleType(entity)] then
         return false, 'err_generic'
+    end
+    if Stations.pluggedInto(entity) then
+        return false, 'fuel_plug_taken' -- one nozzle per vehicle
     end
     if GetVehiclePedIsIn(ped, false) ~= 0 then
         return false, 'err_in_vehicle'
@@ -154,6 +240,9 @@ function Sessions.start(source, netId, mode, asked)
     end
     local model = GetEntityModel(entity)
     local electric = isElectric(model)
+    if electric ~= (nozzle.kind == 'charger') then
+        return false, electric and 'fuel_use_charger' or 'charge_use_pump' -- cable for electric, nozzle for the others
+    end
     local tank = FuelState.tank(entity)
     if electric and tank <= 0 then
         tank = K.BATTERY_DEFAULT
@@ -174,24 +263,49 @@ function Sessions.start(source, netId, mode, asked)
         wanted = math.min(missing, n)
     end
     local unit = electric and s.Price.kwh or s.Price.litre
-    local free = Payment.freeService(source, model)
-    local plan, err, arg =
-        Payment.take(source, wanted, unit, free, locale(electric and 'reason_charge' or 'reason_fuel'))
-    if not plan then
-        return false, err, arg
+    local free = Payment.freeService(source, model) or unit <= 0
+    local litres = math.floor(wanted * 10 + 1e-6) / 10
+    local partial = false
+    local account = nil
+    if not free then
+        account = nozzle.account -- card inserted when the nozzle was taken
+        if not account then
+            return false, 'fuel_no_card'
+        end
+        local balance = Fw.money(source, account)
+        if balance == nil then
+            return false, 'fuel_pay_unavailable'
+        end
+        local affordable = Rules.affordable(balance, unit)
+        if affordable < litres then
+            litres, partial = affordable, true
+        end
+        if litres < 1.0 then
+            return false, 'fuel_no_money', Rules.moneyText(Rules.price(1.0, unit))
+        end
     end
     local session = open(source, {
         kind = 'pump',
+        deferred = true, -- paid at the end, for what was poured
         entity = entity,
         netId = math.tointeger(netId),
-        litres = plan.litres,
-        price = plan.price,
+        litres = litres,
+        price = 0, -- nothing taken in advance
         unit = unit,
-        account = plan.account,
+        account = account,
+        free = free,
         tank = tank,
         electric = electric,
-        seconds = Rules.seconds(plan.litres, tank, s.Fuel.pumpSeconds),
+        seconds = Rules.seconds(litres, tank, s.Fuel.pumpSeconds),
     })
+    Stations.plug(source, entity, session.netId)
+    local plan = {
+        litres = litres,
+        price = free and 0 or Rules.price(litres, unit), -- at most: the price of what is really poured is taken
+        account = account,
+        partial = partial,
+        free = free,
+    }
     return true, answer(plan, session)
 end
 
@@ -323,8 +437,12 @@ local function pouredOf(source, session, stopped, sameCharacter)
         if not DoesEntityExist(e) or NetworkGetEntityFromNetworkId(session.netId) ~= e then
             return 0.0
         end
-        if ped ~= 0 and #(GetEntityCoords(ped) - GetEntityCoords(e)) > MAX_PLAYER_TO_VEHICLE + 1.0 then
-            return 0.0
+        if
+            not session.deferred
+            and ped ~= 0
+            and #(GetEntityCoords(ped) - GetEntityCoords(e)) > MAX_PLAYER_TO_VEHICLE + 1
+        then
+            return 0.0 -- a jerrican is poured by hand; a plugged nozzle fills while the player waits anywhere
         end
         litres = math.min(litres, Rules.missing(FuelState.get(e) or 0.0, session.tank))
     end
@@ -382,7 +500,11 @@ function Sessions.finish(source, sessionId, stopped, gone)
         litres = 0.0
     end
     local paid = 0
-    if session.price > 0 then
+    if session.deferred then
+        if not session.free and litres > 0 then
+            paid = Payment.charge(source, session, Rules.price(litres, session.unit), sameCharacter)
+        end
+    elseif session.price > 0 then
         paid = math.min(session.price, Rules.price(litres, session.unit))
         Payment.refund(source, session, session.price - paid, sameCharacter)
     end
@@ -390,7 +512,7 @@ function Sessions.finish(source, sessionId, stopped, gone)
         litres = litres,
         price = paid,
         account = session.account,
-        refunded = session.price - paid,
+        refunded = session.deferred and 0 or session.price - paid,
         kind = session.kind,
         electric = session.electric == true,
         stopped = stopped == true or litres < session.litres,
@@ -475,7 +597,13 @@ end
 
 function Sessions.register()
     lib.callback.register(K.EVENT .. 'fuel:start', Sessions.start)
-    lib.callback.register(K.EVENT .. 'fuel:finish', Sessions.finish)
+    lib.callback.register(K.EVENT .. 'fuel:finish', function(source, sessionId, stopped)
+        local s = sessions[source]
+        if s and s.deferred then
+            return false -- a plugged nozzle: ended by the server only (unplug, end, torn off), never by the client
+        end
+        return Sessions.finish(source, sessionId, stopped)
+    end)
     lib.callback.register(K.EVENT .. 'can:buy', Sessions.canBuy)
     lib.callback.register(K.EVENT .. 'can:fill', Sessions.canFill)
     lib.callback.register(K.EVENT .. 'can:pour', Sessions.canPour)

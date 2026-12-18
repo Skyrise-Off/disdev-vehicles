@@ -129,6 +129,9 @@ function Trunks.see(entity, plate)
     local now, model = GetGameTimer(), GetEntityModel(entity)
     local s = seen.get(entity)
     if s and s.model == model then
+        if s.plate ~= plate and s.prev == plate and now < (s.prevUntil or 0) then
+            return plate -- ChangePlate: the clients still show the old plate for a moment, it stays valid meanwhile
+        end
         if s.plate ~= plate and now - s.at < K.PLATE_SETTLE_MS then
             s.plate = plate
         end
@@ -136,6 +139,34 @@ function Trunks.see(entity, plate)
     end
     seen.set(entity, { plate = plate, model = model, at = now })
     return plate
+end
+
+---ChangePlate (server/plate_change.lua): the plate noted for this vehicle becomes the new one (a legitimate change),
+---the old one stays valid for K.PLATE_TRANSIT_MS while the clients receive it; its lock memories follow.
+---@param entity integer
+---@param old string trimmed
+---@param new string trimmed
+function Trunks.renote(entity, old, new)
+    local s = seen.get(entity)
+    seen.set(entity, {
+        plate = new,
+        model = GetEntityModel(entity),
+        at = s and s.at or (GetGameTimer() - K.PLATE_SETTLE_MS),
+        prev = old,
+        prevUntil = GetGameTimer() + K.PLATE_TRANSIT_MS,
+    })
+    local t = tracked[entity]
+    if t and t.plate == old then
+        t.plate = new
+        if lockedPlates[old] == t.netId then
+            lockedPlates[old], lockedPlates[new] = nil, t.netId
+        end
+    end
+    for _, inside in pairs(insideOf) do
+        if inside.entity == entity and inside.plate == old then
+            inside.plate = new
+        end
+    end
 end
 
 ---A vehicle was just created (server/main.lua, after K.CREATED_READ_MS): its plate is noted at once; the settle time

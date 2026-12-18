@@ -16,3 +16,7 @@ ox_lib, ox_target and oxmysql (Overextended, LGPL-3.0), ox_inventory (Overextend
 A static page, no framework and no dependency. It ships one font:
 
 - **Rajdhani** (weight 700, Latin and Latin Extended), Copyright (c) 2014 Indian Type Foundry, **SIL Open Font License 1.1**. The full license text and copyright notice are in [disdev_vehicles/docs/licences/OFL-Rajdhani.txt](disdev_vehicles/docs/licences/OFL-Rajdhani.txt) and ship in the release zip.
+
+## Charging station models (`disdev_vehicles/stream`)
+
+The electric vehicle charging station and its hand-held connector (`disdev_ev_charger.ydr`, `disdev_ev_charger_empty.ydr`, `disdev_ev_connector.ydr`, declared by `disdev_ev_props.ytyp`) are based on **"Simple Low Poly EV Charging Station" by BarrySArt** (<https://sketchfab.com/3d-models/simple-low-poly-ev-charging-station-e3447d40fc3646898768a1c1ccd79956>), licensed under **Creative Commons Attribution 4.0 International (CC BY 4.0)** (<https://creativecommons.org/licenses/by/4.0/>). The models were **modified by DisDev** (converted for the game, an empty variant without plug nor cable, a separate connector). The notice ships in the release zip: [disdev_vehicles/docs/licences/CC-BY-4.0-ev-charger.txt](disdev_vehicles/docs/licences/CC-BY-4.0-ev-charger.txt). The CC BY 4.0 licence applies to these model files only; the rest of the resource stays under the MIT License.

@@ -13,6 +13,10 @@ Config.Fuel = {
     streetMax = 60,
     engineOff = true, -- the engine must be off to refuel
     pumpSeconds = 25, -- time of a complete fill at the pump (seconds) [10 - 90]
+    -- Driving off with the nozzle or the cable plugged tears it off: damage to the vehicle, the pump (or charger) is out of service.
+    tearBody = 150, -- damage to the body (0 to 1000)
+    tearEngine = 50, -- damage to the engine (0 to 1000)
+    tearOutMinutes = 3, -- minutes the pump or charger stays out of service (0 = never) [0 - 30]
     -- Tank size of addon vehicles (litres, 15 to 200), which sets the price of their full tank. The vehicles of the
     -- game are already known. Without a line here: 65 L, until two different characters report the same size.
     -- e.g. tanks = { mycar = 80, mytruck = 150 },

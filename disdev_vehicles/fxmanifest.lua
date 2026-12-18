@@ -9,8 +9,10 @@ use_experimental_fxv2_oal('yes')
 
 name('disdev_vehicles')
 author('DisDev Studio')
-description('DisDev Vehicles - keys, doors, seats, trunks and fuel for ESX Legacy, QBCore and Qbox (ox_target)')
-version('1.0.0')
+description(
+    'DisDev Vehicles - keys, doors, seats, trunks, fuel, mileage, seatbelt, cruise control and indicators for ESX, QBCore and Qbox (ox_target)'
+)
+version('1.1.0')
 repository('https://github.com/Skyrise-Off/disdev-vehicles')
 
 -- Free MIT resource of the studio: settings in config.lua + config/ (optional /disdev page).
@@ -33,6 +35,7 @@ shared_scripts({
     'shared/theft_rules.lua',
     'shared/fuel_rules.lua',
     'shared/seats.lua',
+    'shared/takeover.lua',
 })
 
 client_scripts({
@@ -53,12 +56,17 @@ client_scripts({
     'client/fuel_state.lua',
     'client/fuel_exports.lua',
     'client/fuel_pump.lua',
+    'client/fuel_chargers.lua',
     'client/fuel_refuel.lua',
     'client/keys.lua',
     'client/enter_watch.lua',
     'client/theft_screen.lua',
     'client/theft.lua',
     'client/beacon.lua',
+    'client/mileage.lua',
+    'client/seatbelt.lua',
+    'client/cruise.lua',
+    'client/indicators.lua',
     'client/main.lua',
 })
 
@@ -89,6 +97,13 @@ server_scripts({
     'server/fuel_stations.lua',
     'server/fuel_payment.lua',
     'server/fuel_sessions.lua',
+    'server/mileage_compat.lua',
+    'server/mileage.lua',
+    'server/mileage_panel.lua',
+    'server/seatbelt.lua',
+    'server/drive_aids.lua', -- cruise control and indicators (vehicle state bags)
+    'server/takeover.lua', -- known competing scripts stopped while ours run (esx_cruisecontrol)
+    'server/plate_change.lua',
     'server/items.lua', -- the key item installs itself (through disdev_core when it runs, else by itself)
     'server/disdev.lua', -- optional page of the DisDev Admin Center (only while disdev_core is started)
     'server/main.lua',
@@ -106,6 +121,12 @@ files({
     'web/build/fonts/*.woff2',
     'install/images/*.png', -- key pictures shown by ox_inventory through metadata.imageurl (nothing to copy)
 })
+
+-- stream/ (sent to the players by FiveM): EV charging station prop disdev_ev_charger (disdev_ev_charger_empty: the same
+-- without plug nor cable) and its hand-held connector disdev_ev_connector, made from "Simple Low Poly EV Charging
+-- Station" by BarrySArt (CC BY 4.0, modified by DisDev: docs/licences/CC-BY-4.0-ev-charger.txt). The ytyp declares the
+-- three models to the game.
+data_file('DLC_ITYP_REQUEST')('stream/disdev_ev_props.ytyp')
 
 -- Started before us by the server whatever the `ensure` order. Everything else (framework, inventory, oxmysql,
 -- disdev_core, other fuel or key scripts) is optional and followed while the server runs (server/main.lua).

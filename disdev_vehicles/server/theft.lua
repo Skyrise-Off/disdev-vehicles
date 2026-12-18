@@ -416,6 +416,9 @@ local function checks(source, netId, method, part)
     if refusal then
         return nil, refusal
     end
+    if not DoesEntityExist(entity) then
+        return nil, 'err_too_far' -- gone during the owner read
+    end
     if busy[entity] and busy[entity] ~= source then
         return nil, 'theft_busy'
     end
@@ -549,6 +552,9 @@ function Theft.begin(source, netId, method, part)
     if busy[entity] == source then
         busy[entity] = nil
     end
+    if not err and not DoesEntityExist(entity) then
+        err = 'err_too_far' -- gone while the hook answered
+    end
     if err then
         return { ok = false, error = err }
     end
@@ -606,6 +612,9 @@ local function finishHeld(source, entry, won, cancelled)
         return { ok = false, error = err or 'err_too_far' }
     end
     err = missingItem(source, entry.method) or askHook(source, entity, entry.method, entry.part)
+    if not err and not DoesEntityExist(entity) then
+        err = 'err_too_far' -- gone while the hook answered
+    end
     if err then
         return { ok = false, error = err }
     end

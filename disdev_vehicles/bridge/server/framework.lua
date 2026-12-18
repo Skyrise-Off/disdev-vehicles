@@ -18,6 +18,7 @@
 -- | pay(source, account, amount, why)  | true | false, code (Fw.uncertain(code): the money may have moved) | false |
 -- | refund(source, account, amount, why) | true | false, code (same codes as pay)               | false, code |
 -- | refundOffline(identifier, amount, why) | true | false, code (bank, through disdev_core only) | false, 'unsupported' |
+-- | payOffline(identifier, amount, why) | true | false, code (bank, balance checked; disdev_core only) | false, 'unsupported' |
 -- | uncertain(code)                    | boolean: a failed money call whose result is unknown  | —          |
 -- | vehicleOwner(plate)                | identifier of the owner; false = read, nobody owns it | nil = unknown (never cached) |
 -- | ownsVehicle(source, plate)         | boolean (identifier in the query: plates are not unique) | false  |
@@ -33,7 +34,14 @@
 -- | audit / log / todo / resolveTodo   | journal and « À traiter » of the Center, console lines without it | — |
 -- | setCoreReady(ready)                | — (module registered / core restarted: queued lines sent)          | — |
 -- | onPlayerLoaded(fn)                 | — fn(source) once a character is loaded (core, else the framework)  | — |
+-- | db(query, params)                  | rows of OUR tables, reads (3 s)                       | nil        |
+-- | dbAsync(query, params, done)       | true = sent; done(result | false) with the real answer, no time limit | false |
+-- | ownedPlateModel(plate)             | model hash of the owned vehicle of this plate (any owner) | false = nobody, nil = unknown |
+-- | forgetPlate(plate)                 | — the owner cache of this plate is dropped (ChangePlate)  | — |
 -- | installItems(items)                | written, nil, later (ESX: table `items`; QBCore + qb-inventory: AddItem) | nil, code |
+-- | ownedAmong(keys)                   | set of the owned plates among <= 200 keys (framework table) | nil = unknown |
+-- | legacyMileagePage(after, limit)    | page of { plate, model?, km } saved by esx_hud (one-time import) | false = none, nil = unknown |
+-- | otherMileageMiles(name, plate)     | miles of another running counter (relay), answered     | nil, false |
 -- No security rule here: the callers check. Owners are kept K.OWNER_CACHE_MS per plate (plates trimmed).
 -- =====================================================================================================================
 local Fw = DisDev.module('Fw')
@@ -688,6 +696,28 @@ function Fw.refundOffline(identifier, amount, reason)
     return false, coreCode(code, detail)
 end
 
+---Takes money from a character who is not online any more (fuel served before he left). Bank only, balance checked in
+---the same write, through disdev_core (offline money of its bridge); 'unsupported' without it. 'player_online' = the
+---character is still being saved: ask again in a moment.
+---@param identifier string
+---@param amount integer
+---@param reason string
+---@return boolean ok
+---@return string? code
+function Fw.payOffline(identifier, amount, reason)
+    if type(identifier) ~= 'string' or identifier == '' or math.type(amount) ~= 'integer' or amount <= 0 then
+        return false, 'payload_invalid'
+    end
+    if not coreStarted() then
+        return false, 'unsupported'
+    end
+    local ok, code, detail = core('RemoveOfflineMoney', identifier, 'bank', amount, reason)
+    if ok == true then
+        return true
+    end
+    return false, coreCode(code, detail)
+end
+
 ---------------------------------------------------------------- owners (cache by key, oldest out first)
 
 local cache, cacheOrder = {}, {} ---@type table<string, { value: any, at: integer }>, string[]
@@ -751,6 +781,29 @@ function Fw.vehicleOwner(plate)
         end
         return fwOwner(p)
     end)
+end
+
+---ChangePlate: what the cache knows about this plate is dropped (its owner changed in the base).
+---@param plate any
+---@return string? owner the owner the cache read for this plate less than K.PLATE_OWNER_PROOF_MS ago (before the
+---change), nil = not known
+function Fw.forgetPlate(plate)
+    local p = cleanPlate(plate)
+    if not p then
+        return nil
+    end
+    local ownerKey, prefix = 'o:' .. p, 'p:' .. p .. '|'
+    local known = cache[ownerKey]
+    local fresh = known and GetGameTimer() - known.at < K.PLATE_OWNER_PROOF_MS
+    local owner = fresh and type(known.value) == 'string' and known.value or nil
+    for i = #cacheOrder, 1, -1 do
+        local key = cacheOrder[i]
+        if key == ownerKey or key:sub(1, #prefix) == prefix then
+            cache[key] = nil
+            table.remove(cacheOrder, i)
+        end
+    end
+    return owner
 end
 
 ---Does this player own this plate? (with his identifier: QBCore plates are not always unique)
@@ -953,6 +1006,201 @@ function Fw.esxVehicle(plate, xVehicle)
     return entity, type(owner) == 'string' and owner or nil
 end
 
+---------------------------------------------------------------- database of the resource and mileage
+
+---A query on the tables of this resource (oxmysql, bounded to 3 s): the rows or the result header of a write, nil
+---when the base could not answer (stopped, error, time out). Inside a thread only. Reads only: a write whose answer
+---comes after the time limit may still have run (use Fw.dbAsync for writes that must never run twice).
+---@param query string
+---@param params table?
+---@return table?
+function Fw.db(query, params)
+    return rows(query, params or {})
+end
+
+---Sends a write and calls `done(result)` with its REAL answer (no time limit): a table = done, false = refused by the
+---base (SQL error: oxmysql calls back on an error only in its promise mode, asked here). Never called when oxmysql never
+---answers: the caller keeps what it sent as « in flight », never sends it again, and gives it a maximum age.
+---@param query string
+---@param params table?
+---@param done fun(result: table|false)?
+---@return boolean sent false = not sent (oxmysql stopped, export error): nothing ran
+function Fw.dbAsync(query, params, done)
+    if GetResourceState('oxmysql') ~= 'started' then
+        return false
+    end
+    return pcall(function()
+        -- isPromise = true: on an SQL error oxmysql calls cb(nil, message) instead of only printing it
+        exports.oxmysql:query(query, params or {}, function(result)
+            if done then
+                done(type(result) == 'table' and result or false)
+            end
+        end, GetCurrentResourceName(), true)
+    end) == true
+end
+
+---@param plate any
+---@return string? key of the mileage table: trimmed and in upper case
+local function plateKey(plate)
+    local p = cleanPlate(plate)
+    return p and p:upper() or nil
+end
+
+---Model hash of the owned vehicle of this plate, whoever owns it (SetMileage of a plate never driven since the start).
+---@param plate string
+---@return integer|false|nil hash; false = read, nobody owns it; nil = unknown
+function Fw.ownedPlateModel(plate)
+    local p = cleanPlate(plate)
+    if not p then
+        return false
+    end
+    if coreStarted() then
+        local row, err = core('GetOwnedVehicle', p)
+        if err then
+            return nil
+        end
+        if type(row) == 'table' then
+            local props = type(row.props) == 'table' and row.props or {}
+            return modelHash(props.model) -- a saved vehicle without a readable model = unknown, never « nobody »
+        end
+        if not framework() then
+            return false
+        end
+    end
+    local fw, padded, list = framework(), ('%-8s'):format(p), nil
+    if fw == 'esx' then
+        list = rows('SELECT `vehicle` AS v FROM `owned_vehicles` WHERE `plate` IN (?, ?) LIMIT 1', { p, padded })
+        if list then
+            if not list[1] then
+                return false
+            end
+            local raw = list[1].v
+            local ok, props = pcall(json.decode, type(raw) == 'string' and raw or '')
+            -- a row whose properties cannot be read = unknown, never « nobody » (lesson 146)
+            return ok and type(props) == 'table' and modelHash(props.model) or nil
+        end
+    elseif fw == 'qb' or fw == 'qbx' then
+        -- TODO(port): plates of player_vehicles are not unique on QBCore (LIMIT 1 reads one of them): ChangePlate and
+        -- Mileage.rename(replace) must check that NO other owned row carries the new plate before the port is done.
+        list = rows('SELECT `hash` AS v FROM `player_vehicles` WHERE `plate` IN (?, ?) LIMIT 1', { p, padded })
+        if list then
+            return list[1] and modelHash(list[1].v) or false
+        end
+    else
+        return false
+    end
+    return nil
+end
+
+---Which of these plates (keys: trimmed, upper case, at most 200) are owned, read in the SAME place as the ownership
+---of the counter (the framework table that disdev_core also reads). nil = unknown (no framework table: a custom
+---framework of disdev_core, base error): the caller deletes nothing.
+---@param keys string[]
+---@return table<string, boolean>?
+function Fw.ownedAmong(keys)
+    local fw = framework()
+    local tableName = fw == 'esx' and 'owned_vehicles' or (fw == 'qb' or fw == 'qbx') and 'player_vehicles' or nil
+    if not tableName or type(keys) ~= 'table' or #keys == 0 or #keys > 200 then
+        return nil -- TODO port: player_vehicles checked on QBCore and Qbox during the port
+    end
+    local params = {}
+    for _, key in ipairs(keys) do
+        params[#params + 1] = key
+        params[#params + 1] = ('%-8s'):format(key)
+    end
+    local list = rows(
+        ('SELECT `plate` AS p FROM `%s` WHERE `plate` IN (%s)'):format(tableName, ('?, '):rep(#params - 1) .. '?'),
+        params
+    )
+    if not list then
+        return nil
+    end
+    local set = {}
+    for _, r in ipairs(list) do
+        local key = plateKey(r.p)
+        if key then
+            set[key] = true
+        end
+    end
+    return set
+end
+
+---Does the framework table hold the mileage of another counter? ESX: the column owned_vehicles.mileage that esx_hud
+---adds (miles). nil = unknown (base error).
+---@return boolean?
+local function legacyColumn()
+    local found = rows(
+        'SELECT 1 AS c FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() '
+            .. "AND TABLE_NAME = 'owned_vehicles' AND COLUMN_NAME = 'mileage' LIMIT 1",
+        {}
+    )
+    if not found then
+        return nil
+    end
+    return found[1] ~= nil
+end
+
+---One page of the mileage another counter SAVED in the framework table (one-time import at the first start of our
+---counter, in plate order): { { plate = key, model = hash?, km = number } }. false = nothing to import (no such column,
+---QBCore / Qbox until the port: drivingdistance, unit and writer to confirm), nil = unknown (base error).
+---@param after string last plate of the previous page ('' for the first)
+---@param limit integer
+---@return table[]|false|nil
+function Fw.legacyMileagePage(after, limit)
+    if framework() ~= 'esx' then
+        return false -- TODO port: QBCore / Qbox drivingdistance
+    end
+    local column = legacyColumn()
+    if column == nil then
+        return nil
+    end
+    if not column then
+        return false
+    end
+    local list = rows(
+        'SELECT `plate` AS p, `vehicle` AS v, `mileage` AS m FROM `owned_vehicles` '
+            .. 'WHERE `mileage` > 0 AND `plate` > ? ORDER BY `plate` LIMIT ?',
+        { after, limit }
+    )
+    if not list then
+        return nil
+    end
+    local out = {}
+    for _, r in ipairs(list) do
+        local key, miles = plateKey(r.p), tonumber(r.m)
+        local ok, props = pcall(json.decode, type(r.v) == 'string' and r.v or '')
+        out[#out + 1] = {
+            raw = r.p,
+            plate = key,
+            model = ok and type(props) == 'table' and modelHash(props.model) or nil,
+            km = miles and miles == miles and miles > 0 and miles ~= math.huge and miles * K.MILES_KM or nil,
+        }
+    end
+    return out
+end
+
+---Value of another running counter for a plate (its server export GetMileage, in miles; relay mode only).
+---@param name string resource of the other counter (K.OTHER_MILEAGE)
+---@param plate string
+---@return number? miles
+---@return boolean answered false = no such export (its vehicle part is off) or error
+function Fw.otherMileageMiles(name, plate)
+    if GetResourceState(name) ~= 'started' then
+        return nil, false
+    end
+    local ok, value = pcall(function()
+        return exports[name]:GetMileage(plate)
+    end)
+    if not ok then
+        return nil, false
+    end
+    local miles = tonumber(value)
+    if not miles or miles ~= miles or miles < 0 or miles == math.huge then
+        return nil, true
+    end
+    return miles, true
+end
+
 ---------------------------------------------------------------- player state
 
 ---@param source integer
@@ -1018,7 +1266,18 @@ function Fw.notify(source, text, kind)
     TriggerClientEvent('ox_lib:notify', source, { description = text, type = kind or 'inform' })
 end
 
-local SUSPICIOUS = { tr_suspicious_exit = true, tr_plate_changed = true, tr_admin_free = true, fuel_set_jump = true }
+local SUSPICIOUS = {
+    tr_suspicious_exit = true,
+    tr_plate_changed = true,
+    tr_admin_free = true,
+    fuel_set_jump = true,
+    mileage_set = true, -- a counter corrected (export SetMileage or the admin tool): always in the console
+    mileage_rename = true, -- a counter moved to another plate (export RenamePlate)
+    mileage_reset = true, -- a plate came back on another owned model: its counter started from 0 (the admin can restore it)
+    mileage_plate_changed = true, -- the plate of a driven vehicle was rewritten by its owner: nothing counted
+    plate_changed = true, -- a plate changed by another resource (ChangePlate): the identity of a vehicle
+    plate_change_refused = true, -- ChangePlate from a resource not allowed, or without a link to the old plate
+}
 
 ---Journal of the Admin Center (Historique); a console line without it (warning for the suspicious actions).
 ---@param actor integer? source, 0 = the server

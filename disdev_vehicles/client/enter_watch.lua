@@ -10,8 +10,12 @@
 --     « breakable » (lock 7, parked cars of the street) becomes locked (2), the player pulls the handle and the car
 --     stays locked. Breaking in is a choice at the front doors (client/theft.lua): « Briser la vitre » lets the next
 --     entry smash the window.
+--   * F never climbs in through a broken or open window of a locked car either: the game does a « forced entry » after
+--     the player pulled the handle of a locked door when the vehicle is open (window broken, no roof). Ped config flag
+--     K.PED_FLAG_NO_FORCED_ENTRY turns that off while our keys or our theft rules are on (bug of 18/12).
 local EnterWatch = DisDev.module('EnterWatch')
 local K = DisDev.module('K')
+local Doors = DisDev.module('Doors')
 
 local ENTER_TIMEOUT = 10000
 local MAX_ALLOWED = 32
@@ -21,6 +25,7 @@ local watchUntil = 0
 local handled = nil ---@type integer? vehicle of the entry already looked at (one look per entry)
 local allowed, allowedCount = {}, 0 ---@type table<integer, integer>, integer vehicle -> smash allowed until (ms)
 local keybind = nil ---@type table? key mapping of ox_lib (created once, disabled at stop)
+local flagged = nil ---@type integer? ped that carries the « no forced entry » flag
 
 ---« Briser la vitre » was chosen: the next entry of this player into this vehicle may smash its window.
 ---@param vehicle integer
@@ -96,7 +101,7 @@ function EnterWatch.check(ped)
     end
     handled = vehicle
     local c = DisDev.C
-    local status = GetVehicleDoorLockStatus(vehicle)
+    local status = Doors.lockStatus(vehicle)
     if status == K.LOCK_BREAKABLE and c.theft and not smashAllowed(vehicle) then
         keepLocked(ped, vehicle)
     elseif c.noShuffle and status <= K.LOCK_UNLOCKED and wouldShuffle(ped, vehicle) then
@@ -128,7 +133,22 @@ function EnterWatch.refresh()
     end)
 end
 
+---Sets the « no forced entry » flag on the ped of the player while our keys or theft rules are on (call again on a
+---new ped, a setting change, and with off = true at stop).
+---@param off? boolean
+function EnterWatch.refreshFlag(off)
+    local c = DisDev.C
+    local want = not off and (c.keys or c.theft) and true or false
+    local ped = cache.ped
+    if flagged and flagged ~= ped and DoesEntityExist(flagged) then
+        SetPedConfigFlag(flagged, K.PED_FLAG_NO_FORCED_ENTRY, false)
+    end
+    SetPedConfigFlag(ped, K.PED_FLAG_NO_FORCED_ENTRY, want)
+    flagged = want and ped or nil
+end
+
 function EnterWatch.start()
+    EnterWatch.refreshFlag()
     if keybind then
         return
     end
@@ -146,6 +166,7 @@ end
 
 function EnterWatch.stop()
     running = false
+    EnterWatch.refreshFlag(true)
     if keybind then
         keybind:disable(true)
     end

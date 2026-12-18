@@ -92,7 +92,7 @@ end
 ---@param entity integer
 ---@return boolean
 local function canUse(entity)
-    return DisDev.C.seats and not cache.vehicle and GetVehicleDoorLockStatus(entity) <= 1
+    return DisDev.C.seats and not cache.vehicle and Doors.lockStatus(entity) <= 1
 end
 
 ---@param entity integer

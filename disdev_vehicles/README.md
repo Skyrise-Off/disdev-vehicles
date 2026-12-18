@@ -1,6 +1,6 @@
 # DisDev Vehicles
 
-Keys, locks, doors, seats, trunks, theft and fuel for FiveM (ESX Legacy, QBCore, Qbox; ox_lib, ox_target). Free and open source, MIT.
+Keys, locks, doors, seats, trunks, theft, fuel, electric charging, mileage, seatbelt, cruise control and indicators for FiveM (ESX Legacy, QBCore, Qbox; ox_lib, ox_target). Free and open source, MIT.
 
 - Install: put this folder in `resources/` and add `ensure disdev_vehicles` anywhere in `server.cfg`. That's it: the key items install themselves (ESX + ox_inventory: the console asks once for two restarts on the first start). Texts in game follow ox_lib (`setr ox:locale "<code>"`, default `en`): 14 languages in `locales/`.
 - Optional: keep LegacyFuel, ox_fuel or another fuel script if you prefer it (our fuel turns itself off); Qbox or QBCore with ox_inventory: paste `install/ox_items.lua` into `ox_inventory/data/items.lua` (the console says it); security tip: `setr sv_stateBagStrictMode true`.

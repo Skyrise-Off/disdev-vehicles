@@ -20,6 +20,12 @@ local KeysCompat = DisDev.module('KeysCompat')
 local Inv = DisDev.module('Inv')
 local Items = DisDev.module('Items')
 local Rate = DisDev.module('Rate')
+local Mileage = DisDev.module('Mileage')
+local PlateChange = DisDev.module('PlateChange')
+local MileageCompat = DisDev.module('MileageCompat')
+local Seatbelt = DisDev.module('Seatbelt')
+local DriveAids = DisDev.module('DriveAids')
+local ServerTakeover = DisDev.module('ServerTakeover')
 local Fw = DisDev.module('Fw')
 local K = DisDev.module('K')
 
@@ -124,6 +130,19 @@ ServerSettings.onChange(function(before, after)
     then
         applyKeys() -- also declares the item of the key cloner again
     end
+    local bm, am = before.Mileage, after.Mileage
+    if bm.enabled ~= am.enabled or bm.source ~= am.source then
+        Mileage.apply()
+    end
+    if before.Seatbelt.enabled ~= after.Seatbelt.enabled then
+        Seatbelt.apply()
+    end
+    if before.Cruise.enabled ~= after.Cruise.enabled or before.Indicators.enabled ~= after.Indicators.enabled then
+        DriveAids.apply()
+    end
+    if before.Cruise.enabled ~= after.Cruise.enabled or before.Seatbelt.enabled ~= after.Seatbelt.enabled then
+        SetTimeout(0, ServerTakeover.scan) -- esx_cruisecontrol stopped while ours run, started again when both are off
+    end
 end)
 
 local function start()
@@ -149,11 +168,17 @@ local function start()
     Theft.register()
     applyStashHook()
     Center.register()
+    Mileage.start() -- creates its table, then counts
+    PlateChange.start() -- creates its table, loads the plate changes of the last 90 days
+    Seatbelt.apply()
+    DriveAids.apply() -- cruise control and indicators (GlobalState flags)
+    SetTimeout(0, ServerTakeover.scan) -- known competing scripts stopped (never from inside a start event)
     CreateThread(function()
         while DisDev.running do
             Wait(SWEEP_MS)
             Rate.sweep(SWEEP_MS)
             Theft.sweep()
+            PlateChange.sweep()
         end
     end)
 end
@@ -172,16 +197,25 @@ AddEventHandler('onResourceStart', function(resource)
         applyStashHook() -- its hooks were lost with it
         applyKeys()
         Items.sync() -- its item list was read again (and our picture hook lost)
+        PlateChange.retryAll() -- trunk storages that could not follow a plate change yet
     elseif FRAMEWORKS[resource] then
         usable = {} -- the usable items of the framework were lost with it (or never set: it started after us)
         applyKeys()
         Items.sync()
-    elseif resource == 'qb-inventory' or resource == 'disdev_core' or resource == 'oxmysql' then
+    elseif resource == 'qb-inventory' or resource == 'disdev_core' then
         Items.sync()
     elseif FuelCompat.watches(resource) then
         applyFuel()
+    elseif resource == 'oxmysql' then
+        Mileage.start()
+        PlateChange.start()
+        Items.sync()
+    elseif MileageCompat.watches(resource) then
+        SetTimeout(1000, Mileage.apply) -- its exports answer once its files ran
     elseif KeysCompat.watches(resource) then
         applyKeys()
+    elseif ServerTakeover.watches(resource) then
+        SetTimeout(0, ServerTakeover.scan) -- never stopped from inside its own start event
     elseif KeysCompat.aliasName(resource) then
         KeysCompat.refreshAliases() -- a resource named like an imitated script answers itself
     end
@@ -195,6 +229,10 @@ AddEventHandler('onResourceStop', function(resource)
         Trunks.stopAll()
         Keys.stopAll()
         Theft.stopAll() -- beacons on the vehicles cleared
+        Mileage.stop() -- metres not saved yet sent to the base
+        Seatbelt.stop() -- every seatbelt state cleared
+        DriveAids.stop() -- cruise controls and indicators cleared
+        ServerTakeover.restore() -- the scripts we stopped are started again
         TrunkActions.closeStashes() -- our stashes never stay open without their hooks
         Inv.removeTrunkStash()
         Fw.resolveTodo('trunk_stash_hook')
@@ -211,8 +249,15 @@ AddEventHandler('onResourceStop', function(resource)
         Items.sync() -- we install our items ourselves again
     elseif FuelCompat.watches(resource) then
         SetTimeout(0, applyFuel) -- the state of the stopped resource is read after this event
+    elseif resource == 'oxmysql' then
+        Mileage.dbStopped()
+        PlateChange.dbStopped()
+    elseif MileageCompat.watches(resource) then
+        SetTimeout(0, Mileage.apply)
     elseif KeysCompat.watches(resource) then
         SetTimeout(0, applyKeys)
+    elseif ServerTakeover.watches(resource) then
+        SetTimeout(0, ServerTakeover.scan) -- the state of the stopped resource is read after this event
     elseif KeysCompat.aliasName(resource) then
         SetTimeout(0, KeysCompat.refreshAliases)
     end
@@ -222,6 +267,7 @@ AddEventHandler('playerDropped', function()
     FuelState.dropped(source)
     Theft.onDropped(source)
     TrunkActions.forgetGrant(source)
+    Seatbelt.onDropped(source)
     if DisDev.running then
         Trunks.onDropped(source)
     end
@@ -230,6 +276,7 @@ end)
 Fw.onPlayerLoaded(function(src)
     if DisDev.running then
         Trunks.onLoaded(src)
+        PlateChange.onLoaded(src) -- his keys of a plate changed while he was away follow it
     end
 end)
 
@@ -243,6 +290,28 @@ end)
 
 exports('SetTrunkForeign', Trunks.setForeign)
 
+-- seatbelt state bag written by a client (servers without sv_stateBagStrictMode): the server memory wins
+---@diagnostic disable-next-line: param-type-mismatch
+AddStateBagChangeHandler(K.STATE_BELT, nil, function(bagName, _, value)
+    if DisDev.running then
+        Seatbelt.onBag(bagName, value)
+    end
+end)
+
+-- cruise control and indicators written by a client (servers without sv_stateBagStrictMode): the server memory wins
+---@diagnostic disable-next-line: param-type-mismatch
+AddStateBagChangeHandler(K.STATE_CRUISE, nil, function(bagName, key, value)
+    if DisDev.running then
+        DriveAids.onBag(bagName, key, value)
+    end
+end)
+---@diagnostic disable-next-line: param-type-mismatch
+AddStateBagChangeHandler(K.STATE_INDICATORS, nil, function(bagName, key, value)
+    if DisDev.running then
+        DriveAids.onBag(bagName, key, value)
+    end
+end)
+
 -- lock state bag written by a client (servers without sv_stateBagStrictMode): the server memory wins
 ---@diagnostic disable-next-line: param-type-mismatch
 AddStateBagChangeHandler(K.STATE_LOCKED, nil, function(bagName, _, value)
@@ -252,7 +321,8 @@ AddStateBagChangeHandler(K.STATE_LOCKED, nil, function(bagName, _, value)
 end)
 
 AddEventHandler('entityCreated', function(entity)
-    if DisDev.running then
+    -- a vehicle spawned and deleted in the same frame arrives here already gone (« invalid entity »)
+    if DisDev.running and DoesEntityExist(entity) then
         Keys.onCreated(entity) -- time and first owner of every vehicle (rules R2 / R4 of a key claim)
         if GetEntityType(entity) == 2 then
             SetTimeout(K.CREATED_READ_MS, function() -- a plate or lock set by the server right after the creation
@@ -267,12 +337,14 @@ end)
 
 AddEventHandler('entityRemoved', function(entity)
     FuelState.forget(entity)
+    DriveAids.onRemoved(entity)
     if DisDev.running then
         Trunks.onEntityRemoved(entity)
         Keys.onRemoved(entity)
         Theft.onRemoved(entity)
         TrunkActions.onRemoved(entity)
         ProvenVehicles.forget(entity)
+        Mileage.onRemoved(entity)
     end
 end)
 

@@ -254,15 +254,19 @@ Stubs.call('pump:take', 1, PUMP)
 Stubs.now = Stubs.now + 1500
 local started, plan = Stubs.call('fuel:start', 1, 10, 'full')
 check(
-    'ESX: refuel paid in cash without disdev_core',
-    started == true and type(plan) == 'table' and plan.price == 65 and wallets[1].cash == 935,
+    'ESX: card (bank) without disdev_core, nothing taken when the nozzle goes in',
+    started == true
+        and type(plan) == 'table'
+        and plan.price == 65
+        and wallets[1].cash == 1000
+        and wallets[1].bank == 200,
     type(plan) == 'string' and plan or nil
 )
 Stubs.now = Stubs.now + 1500
-local fin, res = Stubs.call('fuel:finish', 1, plan.sessionId, true)
+local fin, res = Stubs.call('pump:unplug', 1)
 check(
-    'ESX: stopped after 1,5 s, the rest refunded through the framework',
-    fin == true and res.refunded > 0 and wallets[1].cash == 935 + res.refunded
+    'ESX: unplugged after 1,5 s, what was poured taken from the bank through the framework',
+    fin == true and res.price > 0 and res.price < 65 and wallets[1].bank == 200 - res.price
 )
 
 -- mutant: the old test of methods (type == 'function') reads no balance on ESX
@@ -316,14 +320,18 @@ check('no framework: identifier = license', Fw.identifier(1) == 'license:1')
 check('no framework: no balance', Fw.money(1, 'cash') == nil)
 ok, code = Fw.pay(1, 'cash', 10, 'test')
 check('no framework: payment refused for sure', ok == false and code == 'no_framework' and not Fw.uncertain(code))
+ok, code = Fw.payOffline('char:1', 10, 'test')
+check(
+    'without disdev_core: no offline payment (unsupported, certain)',
+    ok == false and code == 'unsupported' and not Fw.uncertain(code)
+)
 check('no framework: nobody owns a vehicle', inThread(function()
     return Fw.vehicleOwner('ANY 1')
 end) == false)
 car = Stubs.vehicle(10, { x = STATION.x + 2.0, y = STATION.y, z = STATION.z })
 Stubs.vehicles[car].state.fuel = 50.0
-Stubs.call('pump:take', 1, PUMP)
 Stubs.now = Stubs.now + 1500
-local refused, key = Stubs.call('fuel:start', 1, 10, 'full')
+local refused, key = Stubs.call('pump:take', 1, PUMP)
 check(
     'no framework: « paiement indisponible », never « pas assez d’argent »',
     refused == false and key == 'fuel_pay_unavailable',

@@ -161,7 +161,7 @@ end
 ---@param vehicle integer
 ---@return boolean
 local function doorsLocked(vehicle)
-    local status = GetVehicleDoorLockStatus(vehicle)
+    local status = Doors.lockStatus(vehicle)
     return status > 1 and status ~= 8
 end
 

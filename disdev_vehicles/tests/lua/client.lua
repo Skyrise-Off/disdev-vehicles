@@ -293,7 +293,7 @@ for _, o in pairs(seatOptions) do
         'seat option ' .. o.name .. ': « Monter » / « Place N », one action « seat » (key chosen by the player)',
         (o.label == Stubs.fr.seat_enter or o.label == ('Place ' .. (o.name:match('seat_back_(%d+)$') or '?')))
             and o.actionId == 'seat'
-            and o.defaultKey == 'F' -- Jason's list (13/12): F gets in
+            and o.defaultKey == 'F' -- product decision (13/12): F gets in
             and o.secondary == nil
     )
 end
@@ -935,7 +935,7 @@ end
 withKeys(false)
 
 check('no text missing', #Stubs.missing == 0, table.concat(Stubs.missing, ','))
--- Jason's list (part 4, 13/12): default key of each action (DisDev fork `defaultKey`, the player's choice wins) ----
+-- Product decisions (13/12): default key of each action (DisDev fork `defaultKey`, the player's choice wins) ----
 local function keyOf(name)
     local o = Stubs.option('disdev_vehicles:' .. name)
     return o and (o.defaultKey or 'E') or 'missing'
@@ -1060,7 +1060,7 @@ check(
 )
 
 -- every door its own prompt: the options of one door resolve to the same bone (the DisDev ox_target gives them one
--- prompt at that door), two doors never share a bone; checked on the bones of the models Jason listed (game dump)
+-- prompt at that door), two doors never share a bone; checked on the bones of the models of the game dump
 local MODEL_BONES = {
     btype = 'door_dside_f door_dside_r door_pside_f door_pside_r seat_pside_f seat_dside_f seat_dside_r seat_pside_r',
     btype2 = 'seat_pside_r seat_dside_r seat_dside_f seat_pside_f door_pside_r door_pside_f door_dside_f door_dside_r',
@@ -1184,5 +1184,69 @@ for _, h in ipairs(Stubs.bagHandlers) do
 end
 check('disdevNoTrunk kept by its handler', DisDev.Marks.noTrunk(marked) == true)
 check('disdevNoTrunk: no trunk option shown', not anyTrunkShown())
+
+-- mileage chip at the wheel (client/mileage.lua): value of the server, unit of the player, 6 s, nothing for a passenger
+do
+    local odoCar = Stubs.vehicle(42, { model = joaat('sultan'), lock = 1 })
+    local metric = true
+    ShouldUseMetricMeasurements = function()
+        return metric
+    end
+    IsPauseMenuActive = function()
+        return false
+    end
+    local function lastMileage()
+        for i = #nui, 1, -1 do
+            if nui[i].action == 'mileage' then
+                return nui[i].data
+            end
+        end
+    end
+    local C = DisDev.C
+    C.mileage, C.mileageShow, C.mileageUnit = true, true, 'auto'
+    Entity(odoCar).state:set(DisDev.K.STATE_MILEAGE, 12345, true)
+    cache.vehicle, cache.seat = odoCar, -1
+    DisDev.ClientMileage.onSeat(-1)
+    Stubs.advance(250)
+    local shown = lastMileage()
+    check(
+        'mileage: chip at the wheel with the value of the server',
+        shown and shown.visible == true and shown.title == 'Compteur' and shown.text == '12\u{00A0}345 km',
+        shown and shown.text
+    )
+    Stubs.advance(DisDev.K.MILEAGE_SHOW_MS + 500)
+    shown = lastMileage()
+    check('mileage: chip gone after 6 s', shown and shown.visible == false)
+    metric = false
+    check('mileage: imperial game setting = miles', DisDev.ClientMileage.text(16093) == '9\u{00A0}999 mi')
+    C.mileageUnit = 'km'
+    check('mileage: km forced by the server', DisDev.ClientMileage.unit() == 'km')
+    C.mileageUnit = 'auto'
+    -- first time at the wheel: the value arrives after the seat (server check)
+    local newCar = Stubs.vehicle(43, { model = joaat('sultan'), lock = 1 })
+    local count = #nui
+    cache.vehicle = newCar
+    DisDev.ClientMileage.onSeat(-1)
+    Stubs.advance(250)
+    check('mileage: nothing before the server value', #nui == count)
+    DisDev.ClientMileage.onBag('entity:43', 7)
+    shown = lastMileage()
+    check(
+        'mileage: first value of the server shown',
+        shown and shown.visible == true and shown.text == '4 mi',
+        shown and shown.text
+    )
+    DisDev.ClientMileage.onSeat(0)
+    shown = lastMileage()
+    check('mileage: passenger seat hides it', shown and shown.visible == false)
+    count = #nui
+    cache.seat = 0
+    DisDev.ClientMileage.onSeat(0)
+    DisDev.ClientMileage.onBag('entity:43', 8)
+    check('mileage: no chip for a passenger', #nui == count)
+    check('mileage: client export reads the state', Stubs.exported.GetMileage(odoCar) == 12345)
+    check('mileage: client export of an unknown entity = nil', Stubs.exported.GetMileage(999999) == nil)
+    cache.vehicle, cache.seat = nil, nil
+end
 
 Stubs.finish()
