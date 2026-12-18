@@ -62,6 +62,8 @@ owner of a plate cannot be read (database error), no key is given and no key ope
 | Export | server | `exports['disdev_vehicles']:GiveKey(playerId, vehicle)` | `ok, code`: one key for this vehicle (entity or netId); `'already'` when he carries one, never a second |
 | Export | server | `exports['disdev_vehicles']:GiveDuplicateKey(playerId, plate)` | `ok, code`: paid duplicate (`Keys.duplicatePrice`), owner only, refunded if the key could not be given |
 | Export | server | `exports['disdev_vehicles']:HasKey(playerId, vehicleOrPlate)` | `boolean` (entity/netId: plate and model; string: plate) |
+| Export | server | `exports['disdev_vehicles']:CanStartEngine(playerId, vehicle)` | `boolean`: our engine rule. Setting « key needed to start the engine » off (factory) = always `true`; on = his key (or `HasVehicleAccess`) for a vehicle with a key system, a car of the street never needs one. Call it from a thread when the setting is on |
+| Export | server | `exports['disdev_vehicles']:ToggleEngine(playerId, vehicle, on)` | `true` or `false, code`: starts or stops the engine of the vehicle he **drives** (applied on his client, like our rule). Start follows `CanStartEngine`, stop is always allowed. Codes: `invalid`, `not_driver`, `no_key` |
 | Export | server | `exports['disdev_vehicles']:RemoveKey(playerId, plate)` | `ok, code`: removes one key (never done by DisDev itself) |
 | Export | server | `exports['disdev_vehicles']:SetVehicleLocked(vehicle, locked)` | `boolean` (server script: no key needed) |
 | Export | server | `exports['disdev_vehicles']:IsVehicleLocked(vehicle)` | `boolean` (server memory) |

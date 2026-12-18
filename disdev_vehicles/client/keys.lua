@@ -377,6 +377,24 @@ engineCheck = function(vehicle, gen, tries)
     end
 end
 
+---ToggleEngine of the server: the engine of the vehicle we drive (only that one), the same native as our rule.
+---@param netId any
+---@param on any
+function ClientKeys.setEngine(netId, on)
+    local id = math.tointeger(netId)
+    if type(on) ~= 'boolean' or not id or not NetworkDoesNetworkIdExist(id) then
+        return
+    end
+    local vehicle = NetToVeh(id)
+    if vehicle == 0 or vehicle ~= cache.vehicle or GetPedInVehicleSeat(vehicle, -1) ~= cache.ped then
+        return
+    end
+    if on then
+        drive.denied = false -- the server allowed it: our watch no longer keeps it off
+    end
+    SetVehicleEngineOn(vehicle, on, false, true)
+end
+
 ---The player took a seat (lib.onCache 'seat'): at the wheel, ask the key of a vehicle that just came out, then the
 ---engine rule. Any other seat (or none) ends the watch of the previous vehicle.
 ---@param seat any

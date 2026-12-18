@@ -74,11 +74,14 @@ Une valeur absente ou fausse reprend sa valeur d'usine.
 
 ## L'utiliser dans vos scripts
 
-Exports, états, événements et crochets sont listés (en anglais) dans [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md) : essence (`GetFuel`, `SetFuel`, mêmes noms que LegacyFuel et alias des scripts d'essence courants), clés (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), coffre (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`) et crochets de `server/editable.lua` et `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). Les images des clés : [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
+Exports, états, événements et crochets sont listés (en anglais) dans [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md) : essence (`GetFuel`, `SetFuel`, mêmes noms que LegacyFuel et alias des scripts d'essence courants), clés (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), moteur (`CanStartEngine`, `ToggleEngine` : notre règle du moteur, pour un HUD), coffre (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`) et crochets de `server/editable.lua` et `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). Les images des clés : [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
 
 ```lua
 -- serveur : donner la clé d'un véhicule que votre script vient de créer
 exports.disdev_vehicles:GiveKey(source, vehicle)
+
+-- serveur : un HUD démarre le moteur du véhicule que le joueur conduit (notre règle du moteur vérifiée)
+local ok, code = exports.disdev_vehicles:ToggleEngine(source, NetworkGetNetworkIdFromEntity(vehicle), true)
 
 -- client : le niveau d'essence, de 0 à 100, comme LegacyFuel
 local level = exports.disdev_vehicles:GetFuel(vehicle)

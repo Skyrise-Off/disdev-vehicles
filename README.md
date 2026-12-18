@@ -74,11 +74,14 @@ A missing or wrong value falls back to its factory value.
 
 ## Use it in your scripts
 
-Exports, states, events and hooks are listed in [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md): fuel (`GetFuel`, `SetFuel`, the same names as LegacyFuel and the aliases of the usual fuel scripts), keys (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), trunk (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`), and the hooks of `server/editable.lua` and `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). The key item pictures are listed in [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
+Exports, states, events and hooks are listed in [disdev_vehicles/docs/API-COMPAT.md](disdev_vehicles/docs/API-COMPAT.md): fuel (`GetFuel`, `SetFuel`, the same names as LegacyFuel and the aliases of the usual fuel scripts), keys (`GiveKey`, `HasKey`, `GiveDuplicateKey`, `SetVehicleLocked`...), engine (`CanStartEngine`, `ToggleEngine`: our engine rule, for a HUD), trunk (`IsInTrunk`, `IsTrunkLocked`, `SetTrunkForeign`), and the hooks of `server/editable.lua` and `client/editable.lua` (`HasVehicleAccess`, `CanIssueKey`, `CanRefuel`, `CanStealVehicle`...). The key item pictures are listed in [KEY-IMAGES.md](disdev_vehicles/docs/KEY-IMAGES.md).
 
 ```lua
 -- server: give the key of a vehicle your script just created
 exports.disdev_vehicles:GiveKey(source, vehicle)
+
+-- server: a HUD starts the engine of the vehicle the player drives (our engine rule checked)
+local ok, code = exports.disdev_vehicles:ToggleEngine(source, NetworkGetNetworkIdFromEntity(vehicle), true)
 
 -- client: the fuel level, 0 to 100, like LegacyFuel
 local level = exports.disdev_vehicles:GetFuel(vehicle)

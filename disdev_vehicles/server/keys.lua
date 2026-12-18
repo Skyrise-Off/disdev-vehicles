@@ -1092,6 +1092,60 @@ function Keys.engine(source, netId)
     return { allowed = judged ~= nil and Keys.hasAccess(source, entity, judged, 'engine') }
 end
 
+---Export CanStartEngine (HUDs, engine scripts): our engine rule for this player and vehicle, wherever he sits.
+---Setting « key needed to start the engine » off (factory) or our keys off = always true. On: a vehicle with a key
+---system needs his key (or a right of HasVehicleAccess); a car of the street never does. Inside a thread when on (the
+---owner may be read in the base); outside a thread or unknown = false.
+---@param source any
+---@param netId any network id or entity of the vehicle
+---@return boolean
+function Keys.canStartEngine(source, netId)
+    if not DisDev.running or not Keys.active() or not DisDev.S.Keys.engine then
+        return true
+    end
+    local src = math.tointeger(tonumber(source))
+    local entity = vehicleFrom(netId)
+    if not src or not isPlayer(src) or not entity or not coroutine.isyieldable() then
+        return false
+    end
+    local plate = plateOf(entity)
+    if not plate then
+        return true -- no plate: no key system
+    end
+    local system = Keys.hasKeySystem(entity, plate)
+    if system == nil or not DoesEntityExist(entity) then
+        return false
+    end
+    if not system then
+        return true
+    end
+    local judged = judgedPlate(entity)
+    return judged ~= nil and Keys.hasAccess(src, entity, judged, 'engine') == true
+end
+
+---Export ToggleEngine: starts or stops the engine of the vehicle this player drives, like our own engine rule does
+---(the native runs on his client: SetVehicleEngineOn). Starting follows Keys.canStartEngine; stopping is always allowed.
+---@param source any
+---@param netId any network id or entity of the vehicle
+---@param on any boolean
+---@return boolean ok
+---@return string? code 'invalid' | 'not_driver' | 'no_key'
+function Keys.toggleEngine(source, netId, on)
+    local src = math.tointeger(tonumber(source))
+    local entity = vehicleFrom(netId)
+    if type(on) ~= 'boolean' or not src or not isPlayer(src) or not entity or not DisDev.running then
+        return false, 'invalid'
+    end
+    if GetPedInVehicleSeat(entity, -1) ~= GetPlayerPed(src) then
+        return false, 'not_driver'
+    end
+    if on and not Keys.canStartEngine(src, entity) then
+        return false, 'no_key'
+    end
+    TriggerClientEvent(K.EVENT .. 'keys:setEngine', src, NetworkGetNetworkIdFromEntity(entity), on)
+    return true
+end
+
 ---------------------------------------------------------------- duplicate
 
 ---A copy of the key, bought at a garage: the owner only (a key holder cannot), paid in advance, refunded if the key

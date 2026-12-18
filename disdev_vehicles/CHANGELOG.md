@@ -10,6 +10,9 @@ The version on top matches `fxmanifest.lua` and `config.lua`.
 - LegacyFuel no longer has to be removed: while it (or another fuel script) runs, our fuel turns itself off and says so in the console and `/disdev`.
 - `sv_stateBagStrictMode` is now an optional security tip of the README (the console line stays).
 
+### Added
+- Server exports `CanStartEngine(playerId, vehicle)` (our engine rule: always true while « key needed to start the engine » is off) and `ToggleEngine(playerId, vehicle, on)` (the driver only, start checked by that rule) for HUDs and engine scripts.
+
 ## [1.0.0] - 2026-12-18
 
 First public release.
