@@ -350,26 +350,6 @@ local function factory()
     return s
 end
 
----Server profiles of the Center (semi-serious = factory).
-local PRESETS = {
-    serious = {
-        ['Fuel.tankMinutes'] = 45,
-        ['Price.litre'] = 3.0,
-        ['Price.kwh'] = 1.5,
-        ['Fuel.pumpSeconds'] = 40,
-        ['Price.can'] = 250,
-    },
-    relaxed = {
-        ['Fuel.tankMinutes'] = 120,
-        ['Price.litre'] = 1.0,
-        ['Price.kwh'] = 0.5,
-        ['Fuel.pumpSeconds'] = 12,
-        ['Fuel.engineOff'] = false,
-        ['Price.can'] = 60,
-        ['Trunk.emergencyMinutes'] = 5,
-    },
-}
-
 ---Status card of the module: who runs the fuel and the keys, original options still seen by connected players.
 ---@return table
 local function statusPanel()
@@ -419,7 +399,7 @@ function Center.definition()
     secs[#secs + 1] = { id = 'status', icon = 'check-circle', order = 5, label = T('cfg_s_status'), panel = 'status' }
     return {
         api = 1,
-        minMinor = 5, -- server profiles (presets)
+        minMinor = 5, -- strict checks of the core (one factory configuration)
         id = Fw.MODULE_ID,
         label = T('cfg_module'),
         icon = 'car',
@@ -428,7 +408,6 @@ function Center.definition()
         version = VERSION,
         schema = { version = 1, sections = secs, fields = fields() },
         factory = factory(),
-        presets = PRESETS,
         panels = { statusPanel(), TrunkPanel.definition() },
         restart = 'never',
     }

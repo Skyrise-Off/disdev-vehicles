@@ -2,7 +2,7 @@
 -- Support, updates and other scripts: https://discord.gg/DrSNm7w7tP
 
 -- The page /disdev › Véhicules checked by the REAL code of disdev_core (../disdev_core, optional: skipped when the
--- core is not next to this resource): strict compile, factory and profile values accepted, no raw text key.
+-- core is not next to this resource): strict compile, factory values accepted, no raw text key.
 -- Run from the resource root: lua tests/lua/core_schema.lua [report]
 local Stubs = dofile('tests/lua/stubs.lua')
 local check = Stubs.check
@@ -14,7 +14,7 @@ local FILES = {
     'server/settings/types.lua',
     'server/settings/schema.lua',
     'server/core/text_keys.lua',
-    'server/registry/ux.lua', -- profiles, tasks, closed list (Ux.normalize, as RegisterModule runs it)
+    'server/registry/ux.lua', -- tasks, quick actions (Ux.normalize, as RegisterModule runs it)
 }
 
 ---@return table? ns
@@ -67,7 +67,7 @@ if not ns then
 end
 ---@cast ns -nil
 
-local Schema, Types, Values, TextKeys = ns.Schema, ns.Types, ns.Values, ns.TextKeys
+local Schema, Values, TextKeys = ns.Schema, ns.Values, ns.TextKeys
 local coreFr = json.decode(Stubs.read(CORE .. 'locales/fr.json'))
 
 local function say(list)
@@ -91,14 +91,8 @@ if compiled then
         names[i] = e.path .. ' = ' .. e.key
     end
     check('no raw text key in the settings', #raw == 0, table.concat(names, ' | '))
-    for profile, values in pairs(def.presets) do
-        for path, value in pairs(values) do
-            local f = Schema.globalField(compiled, path)
-            local e = f and Types.check(f, Values.fromLua(f, value), { custom = {} })
-            check(('%s: %s accepted'):format(profile, path), f ~= nil and e == nil, e and json.encode(e))
-        end
-    end
-    -- the real step of RegisterModule after the compile: profiles out of the closed list, tasks, quick actions
+    check('no server profile (presets)', def.presets == nil)
+    -- the real step of RegisterModule after the compile: tasks, quick actions, recommended values
     local ux, uxErrors, uxWarnings = ns.Ux.normalize({
         id = def.id,
         icon = def.icon,
@@ -106,8 +100,8 @@ if compiled then
         factory = Values.copy(def.factory),
         strict = (math.tointeger(def.minMinor) or 0) >= 5,
     }, def)
-    check('profiles, tasks and quick actions accepted by the core (Ux.normalize)', ux ~= nil, say(uxErrors))
-    check('no profile warning', say(uxWarnings) == '', say(uxWarnings))
+    check('tasks and quick actions accepted by the core (Ux.normalize)', ux ~= nil, say(uxErrors))
+    check('no warning of Ux.normalize', say(uxWarnings) == '', say(uxWarnings))
 end
 for _, f in ipairs(def.schema.fields) do
     check(
