@@ -61,4 +61,5 @@ First public release.
 - Player texts ship in 14 languages; apart from French and English they are not yet proofread by native speakers.
 - Resource monitor figures are not measured yet.
 
+[1.1.0]: https://github.com/Skyrise-Off/disdev-vehicles/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/Skyrise-Off/disdev-vehicles/releases/tag/v1.0.0
